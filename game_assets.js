@@ -1,128 +1,189 @@
 #!/usr/bin/env node
 /**
- * Load the virtual games in data/virtual_games.csv together with their
- * logos saved by `python3 fetch_games.py logos` (data/logos/<slug>.<ext>).
+ * Load every virtual game in data/virtual_games.csv with its logo from
+ * data/logos/<slug>.<ext> (saved by `python3 fetch_games.py logos`).
  *
- * Usage:
- *   node game_assets.js               # summary, plus games with no local logo
- *   node game_assets.js manifest      # data/game_assets.json (for a browser page)
- *   node game_assets.js logo 10111-goldenrace > horse.png
+ * In a web page (serve this folder over http, not file://):
+ *   <script src="game_assets.js"></script>
+ *   const { games, images, failed } = await GameAssets.loadAll({
+ *     onProgress: (done, total, game) => { ... },
+ *   });
+ *   images.get("10111-goldenrace")   // a decoded HTMLImageElement
  *
- * As a module:
- *   const assets = require("./game_assets");
- *   const games = assets.loadGames();          // [{slug, name, provider, logoFile, ...}]
- *   const png = assets.loadLogo("10111-goldenrace");  // Buffer, or null
+ * In Node:
+ *   const GameAssets = require("./game_assets");
+ *   const { images } = await GameAssets.loadAll();
+ *   images.get("10111-goldenrace")   // a Buffer with the image file
+ *
+ * Command line:
+ *   node game_assets.js               # load all logos and report the result
+ *   node game_assets.js manifest      # rebuild data/game_assets.json (the page reads it)
  */
-"use strict";
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(true);
+  else root.GameAssets = factory(false);
+})(typeof self !== "undefined" ? self : this, function (isNode) {
+  "use strict";
 
-const fs = require("fs");
-const path = require("path");
+  const BOOL_FIELDS = ["demo_support", "mobile", "desktop"];
+  let listGames, loadLogo; // set below for the browser or for Node
 
-const HERE = __dirname;
-const DATA = path.join(HERE, "data");
-const CSV_PATH = path.join(DATA, "virtual_games.csv");
-const LOGO_DIR = path.join(DATA, "logos");
-const MANIFEST_PATH = path.join(DATA, "game_assets.json");
-const BOOL_FIELDS = ["demo_support", "mobile", "desktop"];
+  // Folder this script was served from, so the page can live anywhere.
+  const scriptBase = !isNode && document.currentScript
+    ? new URL(".", document.currentScript.src).href
+    : "";
 
-/** Parse CSV text into an array of objects keyed by the header row. Handles quoted fields. */
-function parseCsv(text) {
-  const rows = [];
-  let row = [], field = "", quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quoted) {
-      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
-      else if (c === '"') quoted = false;
-      else field += c;
-    } else if (c === '"') quoted = true;
-    else if (c === ",") { row.push(field); field = ""; }
-    else if (c === "\n" || c === "\r") {
-      if (c === "\r" && text[i + 1] === "\n") i++;
-      row.push(field); field = "";
-      if (row.length > 1 || row[0] !== "") rows.push(row);
-      row = [];
-    } else field += c;
-  }
-  if (field !== "" || row.length) { row.push(field); rows.push(row); }
-  const [header, ...body] = rows;
-  return body.map(r => Object.fromEntries(header.map((h, i) => [h, r[i] ?? ""])));
-}
-
-/** Map slug -> logo file name for everything in data/logos. */
-function logoIndex() {
-  if (!fs.existsSync(LOGO_DIR)) return new Map();
-  const index = new Map();
-  for (const file of fs.readdirSync(LOGO_DIR)) {
-    const ext = path.extname(file);
-    if (ext) index.set(file.slice(0, -ext.length), file);
-  }
-  return index;
-}
-
-/**
- * Every game from the CSV. Each game gets:
- *   logoUrl   the remote logo (the CSV `logo` column)
- *   logoFile  the local logo relative to this folder ("data/logos/x.png"), or null
- *   logoPath  the same as an absolute path, or null
- */
-function loadGames() {
-  const logos = logoIndex();
-  return parseCsv(fs.readFileSync(CSV_PATH, "utf8")).map(g => {
-    for (const k of BOOL_FIELDS) g[k] = g[k] === "True";
-    const file = logos.get(g.slug);
-    const { logo, ...rest } = g;
-    return {
-      ...rest,
-      logoUrl: logo,
-      logoFile: file ? `data/logos/${file}` : null,
-      logoPath: file ? path.join(LOGO_DIR, file) : null,
+  /** Run fn over items, at most `limit` at a time. */
+  async function pool(items, limit, fn) {
+    let next = 0;
+    const worker = async () => {
+      while (next < items.length) {
+        const i = next++;
+        await fn(items[i], i);
+      }
     };
-  });
-}
-
-/** The local logo for one game as a Buffer, or null if it was never saved. */
-function loadLogo(slug) {
-  const file = logoIndex().get(slug);
-  return file ? fs.readFileSync(path.join(LOGO_DIR, file)) : null;
-}
-
-/** Games grouped by provider slug. */
-function byProvider(games = loadGames()) {
-  const out = {};
-  for (const g of games) (out[g.provider_slug] ||= []).push(g);
-  return out;
-}
-
-/** Write data/game_assets.json: the games with relative logo paths, for use from a web page. */
-function writeManifest() {
-  const games = loadGames().map(({ logoPath, ...g }) => g);
-  fs.writeFileSync(MANIFEST_PATH, JSON.stringify(games, null, 1) + "\n");
-  return games;
-}
-
-function main(argv) {
-  const [cmd, arg] = argv;
-  if (!cmd) {
-    const games = loadGames();
-    const missing = games.filter(g => !g.logoFile);
-    console.log(`${games.length} games, ${games.length - missing.length} with a local logo`);
-    for (const [p, gs] of Object.entries(byProvider(games))) console.log(`  ${p}: ${gs.length}`);
-    for (const g of missing) console.log("  no logo:", g.slug);
-    if (missing.length) console.log("Run `python3 fetch_games.py logos` to fetch them.");
-  } else if (cmd === "manifest") {
-    const games = writeManifest();
-    console.log(`${path.relative(HERE, MANIFEST_PATH)}: ${games.length} games`);
-  } else if (cmd === "logo" && arg) {
-    const buf = loadLogo(arg);
-    if (!buf) { console.error(`no local logo for ${arg}`); process.exit(1); }
-    process.stdout.write(buf);
-  } else {
-    console.error("usage: node game_assets.js [manifest | logo <slug>]");
-    process.exit(2);
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   }
-}
 
-module.exports = { parseCsv, loadGames, loadLogo, byProvider, writeManifest };
+  /**
+   * Load every game and its logo.
+   * Returns {games, images: Map(slug -> image), failed: [{game, error}]}.
+   * Options: onProgress(done, total, game), concurrency, base (browser: folder URL).
+   */
+  async function loadAll({ onProgress, concurrency = 12, base = scriptBase } = {}) {
+    const games = await listGames(base);
+    const images = new Map();
+    const failed = [];
+    let done = 0;
+    await pool(games, concurrency, async game => {
+      try {
+        images.set(game.slug, await loadLogo(game, base));
+      } catch (error) {
+        failed.push({ game, error });
+      }
+      done++;
+      if (onProgress) onProgress(done, games.length, game);
+    });
+    return { games, images, failed };
+  }
 
-if (require.main === module) main(process.argv.slice(2));
+  // ---------------------------------------------------------------- browser
+
+  if (!isNode) {
+    listGames = async base => {
+      const r = await fetch(new URL("data/game_assets.json", base));
+      if (!r.ok) throw new Error(`data/game_assets.json: HTTP ${r.status}`);
+      return r.json();
+    };
+
+    loadLogo = (game, base) => {
+      if (!game.logoFile) return Promise.reject(new Error("no local logo"));
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.alt = game.name;
+        img.onload = () => img.decode().then(() => resolve(img), () => resolve(img));
+        img.onerror = () => reject(new Error(`could not load ${game.logoFile}`));
+        img.src = new URL(game.logoFile, base).href;
+      });
+    };
+
+    return { loadAll, listGames: () => listGames(scriptBase) };
+  }
+
+  // ------------------------------------------------------------------- node
+
+  const fs = require("fs");
+  const path = require("path");
+  const DATA = path.join(__dirname, "data");
+  const CSV_PATH = path.join(DATA, "virtual_games.csv");
+  const LOGO_DIR = path.join(DATA, "logos");
+  const MANIFEST_PATH = path.join(DATA, "game_assets.json");
+
+  /** Parse CSV text into an array of objects keyed by the header row. Handles quoted fields. */
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], field = "", quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+        else if (c === '"') quoted = false;
+        else field += c;
+      } else if (c === '"') quoted = true;
+      else if (c === ",") { row.push(field); field = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        row.push(field); field = "";
+        if (row.length > 1 || row[0] !== "") rows.push(row);
+        row = [];
+      } else field += c;
+    }
+    if (field !== "" || row.length) { row.push(field); rows.push(row); }
+    const [header, ...body] = rows;
+    return body.map(r => Object.fromEntries(header.map((h, i) => [h, r[i] ?? ""])));
+  }
+
+  /** Map slug -> logo file name for everything in data/logos. */
+  function logoIndex() {
+    if (!fs.existsSync(LOGO_DIR)) return new Map();
+    const index = new Map();
+    for (const file of fs.readdirSync(LOGO_DIR)) {
+      const ext = path.extname(file);
+      if (ext) index.set(file.slice(0, -ext.length), file);
+    }
+    return index;
+  }
+
+  /** Games from the CSV, with logoUrl (remote) and logoFile ("data/logos/x.png" or null). */
+  listGames = async () => {
+    const logos = logoIndex();
+    return parseCsv(fs.readFileSync(CSV_PATH, "utf8")).map(g => {
+      for (const k of BOOL_FIELDS) g[k] = g[k] === "True";
+      const { logo, ...rest } = g;
+      const file = logos.get(g.slug);
+      return { ...rest, logoUrl: logo, logoFile: file ? `data/logos/${file}` : null };
+    });
+  };
+
+  loadLogo = game => {
+    if (!game.logoFile) return Promise.reject(new Error("no local logo"));
+    return fs.promises.readFile(path.join(__dirname, game.logoFile));
+  };
+
+  /** Write data/game_assets.json, which loadAll() reads in the browser. */
+  async function writeManifest() {
+    const games = await listGames();
+    fs.writeFileSync(MANIFEST_PATH, JSON.stringify(games, null, 1) + "\n");
+    return games;
+  }
+
+  async function main([cmd]) {
+    if (cmd === "manifest") {
+      const games = await writeManifest();
+      console.log(`data/game_assets.json: ${games.length} games`);
+      return;
+    }
+    if (cmd) {
+      console.error("usage: node game_assets.js [manifest]");
+      process.exit(2);
+    }
+    const start = Date.now();
+    const { games, images, failed } = await loadAll({
+      onProgress: process.stdout.isTTY &&
+        ((done, total) => process.stdout.write(`\rloading ${done}/${total}`)),
+    });
+    let bytes = 0;
+    for (const buf of images.values()) bytes += buf.length;
+    console.log(`\rloaded ${images.size}/${games.length} logos, ` +
+      `${(bytes / 1048576).toFixed(1)} MB in ${Date.now() - start} ms`);
+    for (const { game, error } of failed) console.log(`  ${game.slug}: ${error.message}`);
+    if (failed.length) {
+      console.log("Run `python3 fetch_games.py logos` to fetch missing logos.");
+      process.exitCode = 1;
+    }
+  }
+
+  if (require.main === module) main(process.argv.slice(2));
+
+  return { loadAll, listGames, loadLogo, parseCsv, writeManifest };
+});
