@@ -35,12 +35,13 @@ and copy the text inside "token" (the whole {...} value works too).
 
 Output, in the --out folder:
   <slug>.json   every file the game loaded: address, type, size, plus storage
-  summary.md    files and sizes per type for each game
+  summary.md    files and sizes per type for each game, and why a game failed
   summary.csv   the same, for a spreadsheet`;
 
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
+const zlib = require('zlib');
 const { chromium, devices, request } = require('playwright');
 
 const API = 'https://api.hulusport.com/player';
@@ -291,6 +292,175 @@ async function readStorage(page) {
   return Object.values(byOrigin);
 }
 
+// What a game says when it has lost, or never got, its live connection.
+const OFFLINE = '(re)?connecting|disconnected|no connection|connection (was )?(lost|failed|closed|refused|timed out)';
+// What a game says when it isn't running. Only English messages are recognised.
+const NOT_RUNNING = [
+  OFFLINE, 'loading', 'please wait', 'connection error', 'went wrong', 'try again later', 'log ?in again', 'retry', 'reload',
+  'refresh the page',
+  "(failed|unable) to (load|connect|start|open)", "(could not|couldn't|cannot|can't) (load|connect|start|open)",
+  '(session|token)( has| is| was)? (expired|invalid|missing|required|not found|timed out)', 'invalid (session|token)',
+  '(game|service|site)( is)?( currently| temporarily)? (unavailable|not available)', 'maintenance',
+  'not supported', 'access denied', '(server|network|internal|unknown|unexpected) error', 'error( code)?:? #?\\d+',
+].join('|');
+// What a game says when it is ready and waits for the player, for example "Tap to start".
+const WAITING = 'tap|click|touch|press|swipe|play|start|continue|enter|rotate|turn your|landscape';
+
+// A message from a game, safe to print and save: one line, without ?query strings,
+// email addresses, or anything that could be a token, an account ID or a phone number.
+function quote(text) {
+  const t = reason(String(text).replace(/\s+/g, ' ').trim())
+    .replace(/[?#&][^\s"'`]*=[^\s"'`]*/g, '')
+    .replace(/\S+@\S+/g, '***')
+    .replace(/[\w.+-]{8,}/g, (w) => (/\d/.test(w) || w.length >= 24 ? '***' : w))
+    .replace(/\|/g, '/');
+  return `"${t.length > 90 ? `${t.slice(0, 90)}…` : t}"`;
+}
+
+// The pixels of a screenshot. Reads only the kind of PNG that Chromium makes
+// (8 bits per channel, not interlaced), and throws on any other.
+function readPng(png) {
+  const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+  const step = { 2: 3, 6: 4 }[png[25]]; // bytes per pixel: RGB or RGBA
+  if (!step || png[24] !== 8 || png[28]) throw new Error('unexpected kind of PNG');
+  const parts = [];
+  for (let at = 8; at < png.length;) {
+    const size = png.readUInt32BE(at);
+    if (png.toString('latin1', at + 4, at + 8) === 'IDAT') parts.push(png.subarray(at + 8, at + 8 + size));
+    at += size + 12;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(parts));
+  const row = width * step, pixels = Buffer.alloc(row * height);
+  for (let y = 0; y < height; y++) {
+    const from = y * (row + 1), to = y * row, filter = raw[from];
+    for (let i = 0; i < row; i++) {
+      const left = i >= step ? pixels[to + i - step] : 0;
+      const up = y ? pixels[to - row + i] : 0;
+      const corner = y && i >= step ? pixels[to - row + i - step] : 0;
+      let add = 0;
+      if (filter === 1) add = left;
+      else if (filter === 2) add = up;
+      else if (filter === 3) add = (left + up) >> 1;
+      else if (filter === 4) {
+        const a = Math.abs(up - corner), b = Math.abs(left - corner), c = Math.abs(left + up - 2 * corner);
+        add = a <= b && a <= c ? left : b <= c ? up : corner;
+      }
+      pixels[to + i] = raw[from + 1 + i] + add; // a Buffer keeps only the low 8 bits
+    }
+  }
+  return { width, height, step, pixels };
+}
+
+// The share of the screen (0 to 1) that shows anything but plain background, on a
+// 24 x 48 grid. null if the screen could not be captured.
+async function screenDetail(page) {
+  try {
+    const { width, height, step, pixels } = readPng(await page.screenshot({ scale: 'css', timeout: 10000 }));
+    const low = new Array(24 * 48).fill(255), high = new Array(24 * 48).fill(0);
+    for (let y = 0; y < height; y += 2) {
+      for (let x = 0; x < width; x += 2) {
+        const i = (y * width + x) * step;
+        const light = 0.3 * pixels[i] + 0.59 * pixels[i + 1] + 0.11 * pixels[i + 2];
+        const cell = Math.floor((y * 48) / height) * 24 + Math.floor((x * 24) / width);
+        if (light < low[cell]) low[cell] = light;
+        if (light > high[cell]) high[cell] = light;
+      }
+    }
+    return low.filter((v, i) => high[i] - v > 24).length / low.length;
+  } catch {
+    return null;
+  }
+}
+
+// What the game shows: how much text there is, a visible message that means it isn't
+// running ("notice"), whether it waits for the player, and whether a loading screen
+// still covers it. "hung": a frame didn't answer.
+async function readScreen(page) {
+  const all = { length: 0, notice: '', waiting: false, loader: false, hung: false };
+  for (const frame of page.frames()) {
+    if (frame.url() === HOST_PAGE || !/^https?:/.test(frame.url())) continue;
+    const r = await Promise.race([
+      frame.evaluate(([offline, notRunning, waiting]) => {
+        const tidy = (s) => s.replace(/\s+/g, ' ').trim();
+        const text = tidy(document.body ? document.body.innerText || '' : '');
+        // Small frames, such as a chat box, say nothing about the game.
+        if (innerWidth * innerHeight < 0.5 * screen.width * screen.height) return { length: text.length };
+        const visible = (el) => {
+          if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
+          const box = el.getBoundingClientRect();
+          const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return Boolean(top) && (el.contains(top) || top.contains(el));
+        };
+        // The first visible message with one of these words.
+        const find = (words) => {
+          const says = new RegExp(`\\b(${words})\\b`, 'i');
+          for (const el of says.test(text) ? document.body.querySelectorAll('*') : []) {
+            const own = tidy([...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(' '));
+            if (own.length <= 200 && says.test(own) && visible(el)) return own;
+          }
+          return '';
+        };
+        const covers = (el) => {
+          const box = el.getBoundingClientRect();
+          return box.width >= 0.8 * innerWidth && box.height >= 0.8 * innerHeight;
+        };
+        // Named like a loading screen and covering everything, but not a wrapper around the game itself.
+        const isLoader = (el) => /load(er|ing)/i.test(`${el.id} ${el.getAttribute('class')}`)
+          && covers(el) && visible(el) && el.innerText.length < 200
+          && !el.querySelector('iframe') && ![...el.querySelectorAll('canvas')].some(covers);
+        return {
+          length: text.length,
+          // A game with a lot of text can say "loading" in some corner while it runs.
+          notice: find(text.length < 200 ? notRunning : offline),
+          waiting: find(waiting) !== '',
+          loader: [...document.querySelectorAll('body [id*="load" i], body [class*="load" i]')].some(isLoader),
+        };
+      }, [OFFLINE, NOT_RUNNING, WAITING]).catch(() => ({ length: 0 })), // the frame is gone
+      new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
+    ]);
+    if (!r) { all.hung = true; continue; }
+    all.length += r.length;
+    all.notice = all.notice || r.notice || '';
+    all.waiting = all.waiting || Boolean(r.waiting);
+    all.loader = all.loader || Boolean(r.loader);
+  }
+  return all;
+}
+
+// A game can load its page and files and still never start. This looks for signs of
+// that without touching the game: { stuck: why, or null if it seems to run, signs }.
+// The limits come from 45 real games, on a phone and a desktop screen. Running ones
+// filled at least 9% of the screen and had at least 71 characters of text. Ones stuck
+// on their first screen filled at most 9% and had at most 21 characters.
+async function checkRunning(page, life) {
+  const messages = life.sockets.reduce((n, s) => n + s.messages, 0);
+  const lost = life.sockets.find((s) => s.closed);
+  const silent = !messages && !life.calls; // it hasn't heard from its server at all
+  const screen = await readScreen(page);
+  const detail = screen.hung ? null : await screenDetail(page);
+  const blank = detail === 0;
+  const empty = detail !== null && (detail < 0.06 || (detail < 0.11 && screen.length < 40 && silent));
+  const crash = life.crash && `its code hit an error: ${quote(life.crash)}`;
+  let stuck = null;
+  if (screen.hung) stuck = 'its page stopped responding';
+  else if (lost && silent) stuck = `its live connection never answered (${lost.host})`;
+  else if (screen.notice) stuck = `still showing ${quote(screen.notice)}`;
+  else if (blank) stuck = crash || 'its screen stayed blank';
+  else if (screen.waiting) stuck = null;
+  else if (screen.loader) stuck = crash || 'its loading screen never went away';
+  else if (empty) stuck = crash || 'its screen stayed almost empty';
+  else if (screen.length < 40 && silent) {
+    stuck = crash || (life.failedStatus ? `its server answered HTTP ${life.failedStatus}` : null);
+  }
+  return {
+    stuck,
+    signs: {
+      screenDetail: detail === null ? null : Number(detail.toFixed(3)), textLength: screen.length, loadingScreen: screen.loader,
+      liveConnections: life.sockets.length, liveMessages: messages, serverCalls: life.calls, failedServerCalls: life.failedCalls,
+    },
+  };
+}
+
 async function inventory(browser, launch, opts) {
   const context = await browser.newContext({
     ...(opts.desktop ? { viewport: { width: 1366, height: 768 } } : devices[PHONE]),
@@ -299,6 +469,8 @@ async function inventory(browser, launch, opts) {
   });
   const page = await context.newPage();
   const files = [], failed = [], sockets = new Set(), pending = [];
+  // Signs that the game itself is running, for checkRunning().
+  const life = { sockets: [], calls: 0, failedCalls: 0, failedStatus: 0, crash: '' };
   // Each address is listed once. Repeats (polling, preload + load) only raise
   // its "requests" count, and only new addresses count as loading activity.
   const seen = new Set(), repeats = {}, fresh = new WeakSet();
@@ -306,6 +478,11 @@ async function inventory(browser, launch, opts) {
   // How the latest load of the game's own page ended: { status } or { error }.
   // Frames inside the game don't count, so a broken one doesn't fail the game.
   let gamePage = null;
+  const pageProblem = () => {
+    if (!gamePage) return "the game's page never answered";
+    if (gamePage.error) return `the game's page did not load (${gamePage.error})`;
+    return gamePage.status >= 400 ? `the game's page answered HTTP ${gamePage.status}` : '';
+  };
   const isGamePage = (req) => {
     try {
       return req.isNavigationRequest() && req.frame().parentFrame() === (opts.direct ? null : page.mainFrame());
@@ -361,10 +538,28 @@ async function inventory(browser, launch, opts) {
     last = Date.now();
     if (!done) failed.push({ url: clean(req.url()), error: (req.failure() || {}).errorText || '' });
   });
-  page.on('websocket', (ws) => sockets.add(clean(ws.url())));
+  page.on('websocket', (ws) => {
+    sockets.add(clean(ws.url()));
+    const s = { host: hostOf(ws.url()), messages: 0, closed: false };
+    life.sockets.push(s);
+    ws.on('framereceived', () => { s.messages++; });
+    ws.on('close', () => { s.closed = true; });
+    ws.on('socketerror', () => { s.closed = true; });
+  });
+  page.on('pageerror', (e) => {
+    // The first error that says something. Ones about sound and layout are harmless.
+    const message = String((e && e.message) || '').split('\n')[0];
+    if (!life.crash && message.includes(' ') && !/audio|\bplay\(|ResizeObserver/i.test(message)) life.crash = message;
+  });
   page.on('response', (res) => {
     const status = res.status();
     if ((status < 300 || status >= 400) && isGamePage(res.request())) gamePage = { status };
+    // Calls to the game's server, but not Cloudflare's bot check.
+    const type = classify(res.url(), res.request().resourceType(), (res.headers()['content-type'] || '').split(';')[0], status);
+    if (type === 'api' && !res.url().includes('/cdn-cgi/')) {
+      if (status < 400) life.calls++;
+      else { life.failedCalls++; life.failedStatus = status; }
+    }
   });
   page.on('requestfailed', (req) => {
     const error = (req.failure() || {}).errorText || 'unknown error';
@@ -398,11 +593,22 @@ async function inventory(browser, launch, opts) {
 
   // Wait until the game stops downloading: 8 s without a new address (after
   // at least 10 s), or 24 s if some request never finishes, or --wait.
-  const max = opts.wait * 1000, quiet = 8000, min = 10000;
+  // A game that looks stuck by then gets 15 s more to start, or until --wait
+  // while it is still downloading.
+  const max = opts.wait * 1000, quiet = 8000, min = 10000, grace = 15000;
+  let problem = '', check = null, doubt = 0, sure = false;
   for (;;) {
     await page.waitForTimeout(500);
-    const t = Date.now() - started, q = Date.now() - last;
-    if (t > max || (t > min && q > quiet && inflight <= 0) || (t > min && q > 3 * quiet)) break;
+    const t = Date.now() - started, q = Date.now() - last, over = t > max;
+    if (!over && !(t > min && q > quiet && (inflight <= 0 || q > 3 * quiet))) continue;
+    problem = pageProblem();
+    if (problem) break;
+    check = await checkRunning(page, life);
+    if (!check.stuck) break;
+    doubt = doubt || Date.now();
+    sure = inflight <= 0 && Date.now() - Math.max(doubt, last) > grace;
+    if (sure || over) break;
+    await page.waitForTimeout(1500);
   }
   await Promise.allSettled(pending);
   done = true;
@@ -412,10 +618,11 @@ async function inventory(browser, launch, opts) {
   }
   const storage = await readStorage(page);
   await context.close();
-  if (!gamePage) throw new Error("the game's page never answered");
-  if (gamePage.error) throw new Error(`the game's page did not load (${gamePage.error})`);
-  if (gamePage.status >= 400) throw new Error(`the game's page answered HTTP ${gamePage.status}`);
-  return { seconds: Math.round((Date.now() - started) / 1000), files, failed, websockets: [...sockets], storage };
+  if (problem) throw new Error(problem);
+  const { stuck, signs } = check;
+  const error = sure ? `stuck, ${stuck}` : `not ready after ${opts.wait} s, ${stuck} (a longer --wait may help)`;
+  return { seconds: Math.round((Date.now() - started) / 1000), ...(stuck && { error }), signs,
+    files, failed, websockets: [...sockets], storage };
 }
 
 function totals(files) {
@@ -474,6 +681,7 @@ function writeSummary(results, out, opts) {
     lines.push(`### ${r.rank || i + 1}. ${r.name} (\`${r.slug}\`)`, '');
     if (r.error) {
       lines.push(`Failed: ${r.error}`, '');
+      if (r.files) lines.push(`Files loaded by then: ${r.files.length}. Failed requests: ${r.failed.length}. Both are listed in its JSON file.`, '');
       return;
     }
     const hosts = {};
@@ -546,7 +754,7 @@ async function main() {
       };
       fs.writeFileSync(path.join(opts.out, `${g.slug.replace(/[^\w.-]/g, '_')}.json`), JSON.stringify(result, null, 1));
       results.push(result);
-      console.log(oneLine(result));
+      console.log(result.error ? `failed: ${result.error}` : oneLine(result));
     } catch (e) {
       const error = reason(e);
       console.log(`failed: ${error}`);
