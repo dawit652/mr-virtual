@@ -32,7 +32,7 @@ The front-end route `https://hulusport.com/games?tag=virtual` is the "Virtual Ga
 | `kiron_lite` | KironLite | 6 |
 | plus `brg-qtech`, `km-qtech`, `btl-qtech`, `1x2-qtech` | games with "Virtual" in the name | 28 |
 
-The full list (226 games, with slug, game_id, provider and logo) is in [`data/virtual_games.csv`](data/virtual_games.csv).
+The full list (226 games, with slug, game_id, provider and logo) is in [`data/virtual_games.csv`](data/virtual_games.csv), and as readable tables in [`VIRTUAL_GAMES.md`](VIRTUAL_GAMES.md). The whole catalog of 15,713 games from 160 providers is in [`data/all_games.csv`](data/all_games.csv).
 
 Golden Race direct game ids include: `10111` Horse Races, `10110` Dog Races, `10105` Football, `10158` Champions, `10159` Spin2Win, `10166` Keno On Demand, `10176` Italia League, `10177` England League, `10179` Spain League, `10203` Horses 6, `10174` Dog 6. Their slug is `<id>-goldenrace`.
 
