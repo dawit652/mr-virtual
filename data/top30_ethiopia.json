@@ -1,0 +1,567 @@
+[
+ {
+  "name": "Aviator",
+  "slugs": [
+   "crash-aviator-spribe-games"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "hulu-special": 2,
+   "home-top-games": 3
+  },
+  "order": 2,
+  "wins": 7,
+  "players": 4,
+  "max_win": 37906.0,
+  "type": "Crash",
+  "launch_slug": "crash-aviator-spribe-games",
+  "score": 12,
+  "studio": "Spribe"
+ },
+ {
+  "name": "JetX",
+  "slugs": [
+   "crash-jetx-smartsoft-gaming",
+   "crash-jetx-smartsoft-gaming-fun"
+  ],
+  "provider": "Smartsoft Games",
+  "lists": {
+   "hulu-special": 4,
+   "pragamatic-play": 1,
+   "home-top-games": 5
+  },
+  "order": 4,
+  "wins": 4,
+  "players": 1,
+  "max_win": 147910.0,
+  "type": "Crash",
+  "launch_slug": "crash-jetx-smartsoft-gaming",
+  "score": 11,
+  "studio": "SmartSoft"
+ },
+ {
+  "name": "Eternal hot 27",
+  "slugs": [
+   "slots-27-eternal-hot"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "hulu-special": 8,
+   "home-top-games": 11
+  },
+  "order": 10,
+  "wins": 1,
+  "players": 1,
+  "max_win": 22500.0,
+  "type": "Slot",
+  "launch_slug": "slots-27-eternal-hot",
+  "score": 9,
+  "studio": "Core Games"
+ },
+ {
+  "name": "Fast Keno",
+  "slugs": [
+   "keno-fast-keno"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "hulu-special": 1,
+   "home-top-games": 2
+  },
+  "order": 1,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Keno",
+  "launch_slug": "keno-fast-keno",
+  "score": 8,
+  "studio": "Atlas"
+ },
+ {
+  "name": "Multi Hot 5",
+  "slugs": [
+   "slots-multihot5-smartsoft-gaming",
+   "slots-multihot5-smartsoft-gaming-fun"
+  ],
+  "provider": "Smartsoft Games",
+  "lists": {
+   "hulu-special": 3,
+   "home-top-games": 4
+  },
+  "order": 3,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "slots-multihot5-smartsoft-gaming",
+  "score": 8,
+  "studio": "SmartSoft"
+ },
+ {
+  "name": "Classic Keno",
+  "slugs": [
+   "keno-classic-keno"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "hulu-special": 5,
+   "home-top-games": 6
+  },
+  "order": 4,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Keno",
+  "launch_slug": "keno-classic-keno",
+  "score": 8,
+  "studio": "Kiron Interactive"
+ },
+ {
+  "name": "Burning chilli x",
+  "slugs": [
+   "slot-burning-chilli-x-amusenet"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "hulu-special": 6,
+   "home-top-games": 12
+  },
+  "order": 5,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "slot-burning-chilli-x-amusenet",
+  "score": 8,
+  "studio": "Amusnet"
+ },
+ {
+  "name": "Crown coins",
+  "slugs": [
+   "slots-crown-coins-tada-gaming"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "hulu-special": 7,
+   "home-top-games": 8
+  },
+  "order": 6,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "slots-crown-coins-tada-gaming",
+  "score": 8,
+  "studio": "TaDa"
+ },
+ {
+  "name": "Habesha Fortune 5",
+  "slugs": [
+   "slots-habeshafortune5-smartsoft-gaming",
+   "sms-habeshafortune5-sms"
+  ],
+  "provider": "Smartsoft Games",
+  "lists": {
+   "hulu-special": 10,
+   "atlas-v": 1,
+   "home-top-games": 9
+  },
+  "order": 13,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "sms-habeshafortune5-sms",
+  "score": 8,
+  "studio": "SmartSoft"
+ },
+ {
+  "name": "Foxy Hot 20",
+  "slugs": [
+   "foxyhot20-phoenix-fun",
+   "slots-foxyhot20-smart_soft"
+  ],
+  "provider": "Smartsoft Games",
+  "lists": {
+   "hulu-special": 9,
+   "home-top-games": 13
+  },
+  "order": 12,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "slots-foxyhot20-smart_soft",
+  "score": 7,
+  "studio": "SmartSoft"
+ },
+ {
+  "name": "Safari Simba",
+  "slugs": [
+   "slots-safarisimba-smartsoft-gaming",
+   "sms-safarisimba-sms"
+  ],
+  "provider": "Smartsoft Games",
+  "lists": {
+   "hulu-special": 11,
+   "home-top-games": 10
+  },
+  "order": 15,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "sms-safarisimba-sms",
+  "score": 7,
+  "studio": "SmartSoft"
+ },
+ {
+  "name": "Chicken Road 2",
+  "slugs": [
+   "crash-chicken-road-2"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "hulu-special": 13,
+   "home-top-games": 7
+  },
+  "order": 18,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Crash",
+  "launch_slug": "crash-chicken-road-2",
+  "score": 7,
+  "studio": "Core Games"
+ },
+ {
+  "name": "2021 Hit Slot",
+  "slugs": [
+   "end-2021hitslot-end"
+  ],
+  "provider": "Endorphina",
+  "lists": {
+   "hulu-special": 18,
+   "home-top-games": 14
+  },
+  "order": 100,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "end-2021hitslot-end",
+  "score": 6,
+  "studio": "Endorphina"
+ },
+ {
+  "name": "Hulu lada",
+  "slugs": [
+   "hulu-lada"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "hulu-originals": 1,
+   "home-top-games": 1
+  },
+  "order": 0,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Hulu Original",
+  "launch_slug": "hulu-lada",
+  "score": 5,
+  "studio": "Hulusport (original)"
+ },
+ {
+  "name": "Clover flames",
+  "slugs": [
+   "clover-flames-phoenix"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "most-popular": 1
+  },
+  "order": 9,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "clover-flames-phoenix",
+  "score": 5,
+  "studio": "Core Games"
+ },
+ {
+  "name": "Gold gold gold 5000",
+  "slugs": [
+   "655f5e7fd43c7c0001c603de-booming",
+   "gold-gold-gold-5000-phoenix"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "most-popular": 13
+  },
+  "order": 14,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "gold-gold-gold-5000-phoenix",
+  "score": 4,
+  "studio": "Booming"
+ },
+ {
+  "name": "Multi Hot Ways",
+  "slugs": [
+   "sms-multihotways-sms"
+  ],
+  "provider": "Smartsoft Games",
+  "lists": {
+   "hulu-special": 12
+  },
+  "order": 15,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "sms-multihotways-sms",
+  "score": 4,
+  "studio": "SmartSoft"
+ },
+ {
+  "name": "Fortune Gems 500",
+  "slugs": [
+   "tad-fortunegems500-tad"
+  ],
+  "provider": "TaDa",
+  "lists": {
+   "most-popular": 2
+  },
+  "order": 17,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "tad-fortunegems500-tad",
+  "score": 4,
+  "studio": "TaDa"
+ },
+ {
+  "name": "Fortune chests",
+  "slugs": [
+   "fortune-chests-phoenix"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "hulu-special": 14
+  },
+  "order": 19,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "fortune-chests-phoenix",
+  "score": 4,
+  "studio": "Core Games"
+ },
+ {
+  "name": "Jackpot Joker",
+  "slugs": [
+   "tad-jackpotjoker-tad"
+  ],
+  "provider": "TaDa",
+  "lists": {
+   "hulu-special": 15
+  },
+  "order": 20,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "tad-jackpotjoker-tad",
+  "score": 4,
+  "studio": "TaDa"
+ },
+ {
+  "name": "Winning clover 5",
+  "slugs": [
+   "winning-clover-5-phoenix"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "most-popular": 3
+  },
+  "order": 23,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "winning-clover-5-phoenix",
+  "score": 4,
+  "studio": "Core Games"
+ },
+ {
+  "name": "Mini Roulette",
+  "slugs": [
+   "mini-roulette-phoenix",
+   "spb-miniroulette-spb"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "hulu-special": 16
+  },
+  "order": 24,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Roulette",
+  "launch_slug": "mini-roulette-phoenix",
+  "score": 4,
+  "studio": "Spribe"
+ },
+ {
+  "name": "Speed Roulette",
+  "slugs": [
+   "ppl-speedroulette-ppl"
+  ],
+  "provider": "Pragmatic Play Live",
+  "lists": {
+   "most-popular": 4
+  },
+  "order": 25,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Roulette",
+  "launch_slug": "ppl-speedroulette-ppl",
+  "score": 4,
+  "studio": "Pragmatic Play"
+ },
+ {
+  "name": "Shining crown",
+  "slugs": [
+   "shining-crown-phoenix"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "most-popular": 5
+  },
+  "order": 26,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "shining-crown-phoenix",
+  "score": 4,
+  "studio": "Core Games"
+ },
+ {
+  "name": "Clover coins 4x4",
+  "slugs": [
+   "clover-coins-4x4-phoenix",
+   "tad-clovercoins4x4-tad"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "most-popular": 17
+  },
+  "order": 27,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "clover-coins-4x4-phoenix",
+  "score": 4,
+  "studio": "TaDa"
+ },
+ {
+  "name": "Gold gold gold",
+  "slugs": [
+   "63566b0c26625500019175d7-booming",
+   "gold-gold-gold-phoenix"
+  ],
+  "provider": "Core Games",
+  "lists": {
+   "most-popular": 6
+  },
+  "order": 28,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "gold-gold-gold-phoenix",
+  "score": 4,
+  "studio": "Booming"
+ },
+ {
+  "name": "Fortune Gems 2",
+  "slugs": [
+   "tad-fortunegems2-tad"
+  ],
+  "provider": "TaDa",
+  "lists": {
+   "most-popular": 7
+  },
+  "order": 29,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "tad-fortunegems2-tad",
+  "score": 4,
+  "studio": "TaDa"
+ },
+ {
+  "name": "Clover Coins 3x3",
+  "slugs": [
+   "tad-clovercoins3x3-tad"
+  ],
+  "provider": "TaDa",
+  "lists": {
+   "hulu-special": 17
+  },
+  "order": 33,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "tad-clovercoins3x3-tad",
+  "score": 4,
+  "studio": "TaDa"
+ },
+ {
+  "name": "Aztec Gems",
+  "slugs": [
+   "ppc-aztecgems-ppc"
+  ],
+  "provider": "Pragmatic Play Casino",
+  "lists": {
+   "most-popular": 8
+  },
+  "order": 100,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "ppc-aztecgems-ppc",
+  "score": 3,
+  "studio": "Pragmatic Play"
+ },
+ {
+  "name": "Orizon",
+  "slugs": [
+   "beo-orizon-beo"
+  ],
+  "provider": "Beon Gaming",
+  "lists": {
+   "most-popular": 9
+  },
+  "order": 999,
+  "wins": 0,
+  "players": 0,
+  "max_win": 0.0,
+  "type": "Slot",
+  "launch_slug": "beo-orizon-beo",
+  "score": 3,
+  "studio": "Beon Gaming"
+ }
+]

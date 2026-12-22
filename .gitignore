@@ -3,3 +3,4 @@ data/games.json
 data/launchers.json
 __pycache__/
 local_mirror/
+node_modules/
