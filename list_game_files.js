@@ -352,37 +352,43 @@ function readPng(png) {
 }
 
 // The share of the screen (0 to 1) that shows anything but plain background, on a
-// 24 x 48 grid. null if the screen could not be captured.
-async function screenDetail(page) {
+// 24 x 48 grid, followed by the same for some parts of the screen. [null] if the screen
+// could not be captured.
+async function screenDetail(page, parts) {
   try {
     const { width, height, step, pixels } = readPng(await page.screenshot({ scale: 'css', timeout: 10000 }));
-    const low = new Array(24 * 48).fill(255), high = new Array(24 * 48).fill(0);
-    for (let y = 0; y < height; y += 2) {
-      for (let x = 0; x < width; x += 2) {
-        const i = (y * width + x) * step;
-        const light = 0.3 * pixels[i] + 0.59 * pixels[i + 1] + 0.11 * pixels[i + 2];
-        const cell = Math.floor((y * 48) / height) * 24 + Math.floor((x * 24) / width);
-        if (light < low[cell]) low[cell] = light;
-        if (light > high[cell]) high[cell] = light;
+    return [{ x: 0, y: 0, width, height }, ...parts].map((part) => {
+      const left = Math.max(0, Math.round(part.x)), right = Math.min(width, Math.round(part.x + part.width));
+      const top = Math.max(0, Math.round(part.y)), bottom = Math.min(height, Math.round(part.y + part.height));
+      const low = new Array(24 * 48).fill(255), high = new Array(24 * 48).fill(0);
+      for (let y = top; y < bottom; y += 2) {
+        for (let x = left; x < right; x += 2) {
+          const i = (y * width + x) * step;
+          const light = 0.3 * pixels[i] + 0.59 * pixels[i + 1] + 0.11 * pixels[i + 2];
+          const cell = Math.floor(((y - top) * 48) / (bottom - top)) * 24 + Math.floor(((x - left) * 24) / (right - left));
+          if (light < low[cell]) low[cell] = light;
+          if (light > high[cell]) high[cell] = light;
+        }
       }
-    }
-    return low.filter((v, i) => high[i] - v > 24).length / low.length;
+      return low.filter((v, i) => high[i] - v > 24).length / low.length;
+    });
   } catch {
-    return null;
+    return [null];
   }
 }
 
 // What the game shows: how much text there is, a visible message that means it isn't
-// running ("notice"), whether it waits for the player, and whether a loading screen
-// still covers it. "hung": a frame didn't answer.
+// running ("notice"), whether it waits for the player, and the parts of the screen that
+// are named like a loading screen ("loaders"). "hung": a frame didn't answer.
 async function readScreen(page) {
-  const all = { length: 0, notice: '', waiting: false, loader: false, hung: false };
+  const all = { length: 0, notice: '', waiting: false, loaders: [], hung: false };
   for (const frame of page.frames()) {
     if (frame.url() === HOST_PAGE || !/^https?:/.test(frame.url())) continue;
     const r = await Promise.race([
       frame.evaluate(([offline, notRunning, waiting]) => {
         const tidy = (s) => s.replace(/\s+/g, ' ').trim();
-        const text = tidy(document.body ? document.body.innerText || '' : '');
+        const body = document.body;
+        const text = tidy(body ? body.innerText || '' : '');
         // Small frames, such as a chat box, say nothing about the game.
         if (innerWidth * innerHeight < 0.5 * screen.width * screen.height) return { length: text.length };
         const visible = (el) => {
@@ -391,38 +397,51 @@ async function readScreen(page) {
           const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
           return Boolean(top) && (el.contains(top) || top.contains(el));
         };
-        // The first visible message with one of these words.
-        const find = (words) => {
+        // The first visible message with one of these words, inside this element.
+        const find = (words, root) => {
           const says = new RegExp(`\\b(${words})\\b`, 'i');
-          for (const el of says.test(text) ? document.body.querySelectorAll('*') : []) {
+          for (const el of root && says.test(tidy(root.innerText || '')) ? [root, ...root.querySelectorAll('*')] : []) {
             const own = tidy([...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(' '));
             if (own.length <= 200 && says.test(own) && visible(el)) return own;
           }
           return '';
         };
-        const covers = (el) => {
-          const box = el.getBoundingClientRect();
-          return box.width >= 0.8 * innerWidth && box.height >= 0.8 * innerHeight;
+        // The part of the screen an element covers, and its share of the screen.
+        const area = (el) => {
+          const box = el.getBoundingClientRect(), x = Math.max(box.left, 0), y = Math.max(box.top, 0);
+          const width = Math.max(0, Math.min(box.right, innerWidth) - x);
+          const height = Math.max(0, Math.min(box.bottom, innerHeight) - y);
+          return { x, y, width, height, share: (width * height) / (innerWidth * innerHeight) };
         };
-        // Named like a loading screen and covering everything, but not a wrapper around the game itself.
-        const isLoader = (el) => /load(er|ing)/i.test(`${el.id} ${el.getAttribute('class')}`)
-          && covers(el) && visible(el) && el.innerText.length < 200
-          && !el.querySelector('iframe') && ![...el.querySelectorAll('canvas')].some(covers);
+        // Named like a loading screen and at least the size of a play area. It doesn't
+        // count if it holds the game itself, or asks the player to start.
+        const isLoader = (el) => {
+          const { share } = area(el);
+          return /(?<!lazy[-_ ]?)load(er|ing)/i.test(`${el.id} ${el.getAttribute('class')}`)
+            && share >= 0.3 && visible(el) && (el.innerText || '').length < 200 && !el.querySelector('iframe')
+            && ![...el.querySelectorAll('canvas')].some((c) => area(c).share > share / 2) && !find(waiting, el);
+        };
         return {
           length: text.length,
           // A game with a lot of text can say "loading" in some corner while it runs.
-          notice: find(text.length < 200 ? notRunning : offline),
-          waiting: find(waiting) !== '',
-          loader: [...document.querySelectorAll('body [id*="load" i], body [class*="load" i]')].some(isLoader),
+          notice: find(text.length < 200 ? notRunning : offline, body),
+          waiting: find(waiting, body) !== '',
+          loaders: [...document.querySelectorAll('body [id*="load" i], body [class*="load" i]')].filter(isLoader).map(area),
         };
-      }, [OFFLINE, NOT_RUNNING, WAITING]).catch(() => ({ length: 0 })), // the frame is gone
+      }, [OFFLINE, NOT_RUNNING, WAITING]).then(async (r) => {
+        // The page counts from its own corner, so add where its frame is on the screen.
+        const inside = r.loaders && r.loaders.length && frame.parentFrame();
+        const at = (inside && await (await frame.frameElement()).boundingBox()) || { x: 0, y: 0 };
+        for (const part of r.loaders || []) { part.x += at.x; part.y += at.y; }
+        return r;
+      }).catch(() => ({ length: 0 })), // the frame is gone
       new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
     ]);
     if (!r) { all.hung = true; continue; }
     all.length += r.length;
     all.notice = all.notice || r.notice || '';
     all.waiting = all.waiting || Boolean(r.waiting);
-    all.loader = all.loader || Boolean(r.loader);
+    all.loaders.push(...(r.loaders || []));
   }
   return all;
 }
@@ -437,17 +456,21 @@ async function checkRunning(page, life) {
   const lost = life.sockets.find((s) => s.closed);
   const silent = !messages && !life.calls; // it hasn't heard from its server at all
   const screen = await readScreen(page);
-  const detail = screen.hung ? null : await screenDetail(page);
+  const [detail, ...parts] = screen.hung ? [null] : await screenDetail(page, screen.loaders);
   const blank = detail === 0;
   const empty = detail !== null && (detail < 0.06 || (detail < 0.11 && screen.length < 40 && silent));
   const crash = life.crash && `its code hit an error: ${quote(life.crash)}`;
+  // A loading screen over the whole game counts unless the game waits for the player.
+  // One over the play area counts only while that area is still almost plain.
+  const loader = Math.max(0, ...screen.loaders.map((part) => part.share));
+  const loading = loader >= 0.8 ? !screen.waiting : parts.some((share) => share < 0.15);
   let stuck = null;
   if (screen.hung) stuck = 'its page stopped responding';
   else if (lost && silent) stuck = `its live connection never answered (${lost.host})`;
   else if (screen.notice) stuck = `still showing ${quote(screen.notice)}`;
   else if (blank) stuck = crash || 'its screen stayed blank';
+  else if (loading) stuck = crash || (loader >= 0.8 ? 'its loading screen never went away' : 'its play area never finished loading');
   else if (screen.waiting) stuck = null;
-  else if (screen.loader) stuck = crash || 'its loading screen never went away';
   else if (empty) stuck = crash || 'its screen stayed almost empty';
   else if (screen.length < 40 && silent) {
     stuck = crash || (life.failedStatus ? `its server answered HTTP ${life.failedStatus}` : null);
@@ -455,7 +478,8 @@ async function checkRunning(page, life) {
   return {
     stuck,
     signs: {
-      screenDetail: detail === null ? null : Number(detail.toFixed(3)), textLength: screen.length, loadingScreen: screen.loader,
+      screenDetail: detail === null ? null : Number(detail.toFixed(3)), textLength: screen.length,
+      loadingScreen: Number(loader.toFixed(2)),
       liveConnections: life.sockets.length, liveMessages: messages, serverCalls: life.calls, failedServerCalls: life.failedCalls,
     },
   };
@@ -475,6 +499,14 @@ async function inventory(browser, launch, opts) {
   // its "requests" count, and only new addresses count as loading activity.
   const seen = new Set(), repeats = {}, fresh = new WeakSet();
   let inflight = 0, last = Date.now(), done = false;
+  // When the game last asked for a new file, or got something new. The same file again
+  // under another ?query is only a retry, which a stuck game can repeat forever.
+  const known = new Set();
+  let progress = last;
+  const note = (what) => {
+    if (!known.has(what)) progress = Date.now();
+    known.add(what);
+  };
   // How the latest load of the game's own page ended: { status } or { error }.
   // Frames inside the game don't count, so a broken one doesn't fail the game.
   let gamePage = null;
@@ -506,6 +538,7 @@ async function inventory(browser, launch, opts) {
     try { transferBytes = (await req.sizes()).responseBodySize; } catch { /* */ }
     const contentType = (headers['content-type'] || '').split(';')[0].trim();
     if (done) return;
+    note(`${url.split(/[?#]/)[0]} ${bytes ?? transferBytes}`); // another size: not the same content
     files.push({
       url: clean(url), host: hostOf(url),
       type: classify(url, req.resourceType(), contentType, status),
@@ -525,6 +558,7 @@ async function inventory(browser, launch, opts) {
     fresh.add(req);
     inflight++;
     last = Date.now();
+    note(url.split(/[?#]/)[0]);
   });
   page.on('requestfinished', (req) => {
     if (!fresh.has(req)) return;
@@ -606,7 +640,7 @@ async function inventory(browser, launch, opts) {
     check = await checkRunning(page, life);
     if (!check.stuck) break;
     doubt = doubt || Date.now();
-    sure = inflight <= 0 && Date.now() - Math.max(doubt, last) > grace;
+    sure = inflight <= 0 && Date.now() - Math.max(doubt, progress) > grace;
     if (sure || over) break;
     await page.waitForTimeout(1500);
   }

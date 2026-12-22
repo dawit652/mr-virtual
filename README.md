@@ -77,7 +77,7 @@ They are written to the `game_assets/` folder:
 - `summary.csv`: the same table for a spreadsheet
 - `<slug>.json`: every file one game loaded, with its address, type and size
 
-A game is marked as failed in both summaries, with the reason, if its page doesn't load or if the game then gets stuck: its screen stays blank or almost empty, a loading screen or an error message never goes away, its live connection never answers, or its code hits an error before it reaches its server. A game that looks stuck gets 15 more seconds to start before it is marked. The files it did load are still listed in its JSON file, along with the measurements behind the verdict (`signs`).
+A game is marked as failed in both summaries, with the reason, if its page doesn't load or if the game then gets stuck: its screen stays blank or almost empty, a loading screen or an error message never goes away, its play area never finishes loading, its live connection never answers, or its code hits an error before it reaches its server. A game that looks stuck gets 15 more seconds to start before it is marked. The files it did load are still listed in its JSON file, along with the measurements behind the verdict (`signs`).
 
 "Not ready after 60 s" means the time ran out first, which can also be a slow connection. Run that game again with a longer `--wait`.
 
