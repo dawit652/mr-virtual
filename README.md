@@ -1,0 +1,75 @@
+# mr-virtual
+
+Notes and tools for the games on hulusport.com.
+
+| File | What it is |
+|---|---|
+| [`ENDPOINTS.md`](ENDPOINTS.md) | The site's API endpoints for games and sports |
+| [`VIRTUAL_GAMES.md`](VIRTUAL_GAMES.md), [`data/virtual_games.csv`](data/virtual_games.csv) | The 226 virtual games |
+| [`data/all_games.csv`](data/all_games.csv) | All 15,713 games in the catalog |
+| [`TOP_30_ETHIOPIA.md`](TOP_30_ETHIOPIA.md), [`data/top30_ethiopia.json`](data/top30_ethiopia.json) | The 30 games Hulusport's players favour, and how they were ranked |
+| [`hulu_virtual.py`](hulu_virtual.py) | Python client for the game API |
+| [`hulu_top_games.py`](hulu_top_games.py) | Re-runs the top-30 ranking |
+| [`game_assets.js`](game_assets.js) | Lists the files each game loads on a phone |
+
+## List the files each game loads
+
+`game_assets.js` opens each game the way the site does: inside a hulusport.com frame, on an emulated Pixel 7 phone. It waits until the game stops downloading, then records every file by type: .js, .css, .png, .svg, .json, audio, 3D models (.glb/.gltf), other images, fonts and more. It also records what the game saves in the phone's browser storage.
+
+Run it on your own computer, because opening a game needs your Hulusport login:
+
+- Your token stays on your computer. It is sent only to api.hulusport.com to get each game's launch address, and it is never printed or saved.
+- Nothing is clicked or tapped inside the games, so no bet is placed. Each game is opened in real-money mode, the same as when you open it on the site.
+- Addresses are saved without their `?query` part, which can hold session tokens, so the results are safe to share.
+
+### 1. Install (once)
+
+Install [Node.js](https://nodejs.org) 18 or newer and [Git](https://git-scm.com). Then, in a terminal (PowerShell on Windows):
+
+```bash
+git clone -b claude/virtual-endpoints https://github.com/dawit652/mr-virtual
+```
+
+```bash
+cd mr-virtual
+```
+
+```bash
+npm install
+```
+
+```bash
+npx playwright install chromium
+```
+
+### 2. Copy your token
+
+In Chrome on a computer, log in to hulusport.com and open DevTools (F12). Go to **Application** → **Local Storage** → `https://hulusport.com` → `mulasport_session`. The value looks like `{"token":"…","tgUserId":""}`: copy the token text. Copying the whole value also works.
+
+### 3. Run
+
+```bash
+node game_assets.js
+```
+
+Paste the token when it asks; it isn't shown on screen. By default it checks the top 30 games in [`data/top30_ethiopia.json`](data/top30_ethiopia.json), at about 20 to 60 seconds per game. Other choices:
+
+```bash
+node game_assets.js --virtual
+```
+
+```bash
+node game_assets.js crash-aviator-spribe-games keno-fast-keno
+```
+
+`--virtual` checks the 20 games in the site's Virtual tab, and you can also name the games' slugs. `node game_assets.js --help` lists every option, including `--headed` to watch the browser and `--desktop` to load the games as a desktop browser.
+
+### 4. Results
+
+They are written to the `game_assets/` folder:
+
+- `summary.md`: one table with the number of files and their size, per type, for each game, followed by the hosts, largest files, live connections and phone storage for each game
+- `summary.csv`: the same table for a spreadsheet
+- `<slug>.json`: every file one game loaded, with its address, type and size
+
+If the token stops working, the script stops and asks you to log in again and copy the new token. When you're done, log out of hulusport.com to end the session that the token belongs to.
