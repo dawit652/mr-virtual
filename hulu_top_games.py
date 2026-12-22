@@ -7,7 +7,7 @@ Its own popularity data is the best public proxy for which games Ethiopian
 players favour. Exact play counts are not public.
 
 Signals and points (see TOP_30_ETHIOPIA.md):
-  live big win seen in /casino-new/top-wins/   +1 per distinct win (max 5)
+  live big win in /casino-new/top-wins/        +1 per different player (max 5)
   home page "Top Games" strip                   +3
   lobby "Top Hits"                              +3
   lobby "Most Played"                           +3
@@ -16,8 +16,9 @@ Signals and points (see TOP_30_ETHIOPIA.md):
         "Discover More" (discovery lists)       +1
   lobby "Hulusport Originals" (house promo)     +0
   operator priority `order` 0-10 / 11-50        +2 / +1
-Ties: more live wins, then the strongest list, then lower `order`, then
-earlier list position.
+Ties: more players with big wins, then more wins, then the strongest list,
+then lower `order`, then earlier list position. Players are counted, not
+wins, so one heavy player cannot push a game to the top.
 
 Usage:
   python3 hulu_top_games.py --top 30 --samples 20 --interval 30
@@ -131,9 +132,11 @@ def rank(lobby, catalog_page, wins, top):
     def entry(name, slug=None, provider=None):
         k = key(name)
         e = games.setdefault(k, {"name": name, "slugs": set(), "provider": provider, "lists": {},
-                                 "order": 999, "wins": 0, "max_win": 0.0, "type": None, "desc": ""})
+                                 "order": 999, "wins": 0, "players": set(), "max_win": 0.0,
+                                 "type": None, "desc": ""})
         if slug:
             e["slugs"].add(slug)
+            e.setdefault("launch_slug", slug)  # first seen wins: lobby, then catalog
         if provider and not e["provider"]:
             e["provider"] = provider
         return e
@@ -160,29 +163,35 @@ def rank(lobby, catalog_page, wins, top):
     for w in wins:
         e = by_slug.get(w["slug"]) or entry(w["name"], w["slug"], w["provider"])
         e["wins"] += 1
+        e["players"].add(w["player"])
         e["max_win"] = max(e["max_win"], w["amount"])
 
     for e in games.values():
-        pts = min(e["wins"], 5) + sum(LIST_POINTS[l] for l in e["lists"])
+        pts = min(len(e["players"]), 5) + sum(LIST_POINTS[l] for l in e["lists"])
         pts += 2 if e["order"] <= 10 else 1 if e["order"] <= 50 else 0
         e["score"] = pts
         e["type"] = e["type"] or game_type(e["name"])
         e["studio"] = studio(e)
     ranked = sorted(games.values(), key=lambda e: (
-        -e["score"], -e["wins"], -max((LIST_POINTS[l] for l in e["lists"]), default=0),
+        -e["score"], -len(e["players"]), -e["wins"],
+        -max((LIST_POINTS[l] for l in e["lists"]), default=0),
         e["order"], min(e["lists"].values(), default=99)))
     return ranked[:top]
 
 
-def to_markdown(rows, n_wins, source):
+def to_markdown(rows, all_wins, source):
     out = ["| # | Game | Type | Studio | Score | Live big wins | Where the site lists it | Priority |",
            "|---|---|---|---|---|---|---|---|"]
     for i, e in enumerate(rows, 1):
         lists = ", ".join(f"{LIST_NAMES[l]} #{p}" for l, p in sorted(e["lists"].items(), key=lambda kv: -LIST_POINTS[kv[0]]))
-        wins = f"{e['wins']} (max {e['max_win']:,.0f} ETB)" if e["wins"] else "0"
+        n = len(e["players"])
+        wins = (f"{e['wins']} by {n} player{'s' if n != 1 else ''} (max {e['max_win']:,.0f} ETB)"
+                if e["wins"] else "0")
         order = "" if e["order"] == 999 else str(e["order"])
         out.append(f"| {i} | {e['name']} | {e['type']} | {e['studio']} | {e['score']} | {wins} | {lists} | {order} |")
-    out.append(f"\nLive big wins: {n_wins} distinct wins seen in `/casino-new/top-wins/` ({source}).")
+    players = len({w["player"] for w in all_wins})
+    out.append(f"\nLive big wins: {len(all_wins)} distinct wins by {players} players seen in "
+               f"`/casino-new/top-wins/` ({source}).")
     return "\n".join(out)
 
 
@@ -204,10 +213,11 @@ def main():
         source = "1 sample"
     else:
         source = f"{a.samples} samples, {a.interval}s apart"
-    print(to_markdown(rows, len(wins), source))
+    print(to_markdown(rows, wins, source))
     if a.json:
         for e in rows:
             e["slugs"] = sorted(e["slugs"])
+            e["players"] = len(e["players"])  # counts only: no player ids in the output
             e.pop("desc", None)
         json.dump(rows, open(a.json, "w"), indent=1, ensure_ascii=False)
 

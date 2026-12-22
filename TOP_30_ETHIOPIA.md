@@ -8,7 +8,7 @@ Ranked on 2026-12-22 from the popularity data that hulusport.com exposes. Hulusp
 
 | Signal | Source | Points |
 |---|---|---|
-| Live big win by a player | `GET /casino-new/top-wins/`, sampled 9 times over 4 minutes | +1 per distinct win (max 5) |
+| Live big win | `GET /casino-new/top-wins/`, sampled 20 times over 10 minutes | +1 per different player who won (max 5) |
 | Home page "Top Games" strip | hard-coded list in `assets/CategoryNav-*.js` | +3 |
 | Lobby "Top Hits" | `GET /casino-new/lobby/` | +3 |
 | Lobby "Most Played" | `GET /casino-new/lobby/` | +3 |
@@ -17,16 +17,16 @@ Ranked on 2026-12-22 from the popularity data that hulusport.com exposes. Hulusp
 | Lobby "Hulusport Originals" | the operator's own new games: promotion, not popularity | 0 |
 | Operator priority (`order` field, lower = shown first) | `GET /casino-new/games/` | 0–10: +2, 11–50: +1 |
 
-Ties go to more live wins, then the stronger list, then the lower `order`.
+Ties go to more players with big wins, then more wins, then the stronger list, then the lower `order`. Players are counted rather than wins, so one heavy player can't push a game to the top.
 The same game listed twice under different names is counted once. For example, "JetX" and "Jetx new" are merged, and so are "Habesha Fortune 5" and "Habesha fortune".
 
 ## Ranking
 
 | # | Game | Type | Studio | Score | Live big wins | Where the site lists it | Priority |
 |---|---|---|---|---|---|---|---|
-| 1 | Aviator | Crash | Spribe | 13 | 7 (max 37,906 ETB) | Top Hits #2, Home Top Games #3 | 2 |
-| 2 | JetX | Crash | SmartSoft | 12 | 2 (max 68,610 ETB) | Top Hits #4, Home Top Games #5, Popular Picks #1 | 4 |
-| 3 | Eternal hot 27 | Slot | Core Games | 9 | 1 (max 22,500 ETB) | Top Hits #8, Home Top Games #11 | 10 |
+| 1 | Aviator | Crash | Spribe | 12 | 7 by 4 players (max 37,906 ETB) | Top Hits #2, Home Top Games #3 | 2 |
+| 2 | JetX | Crash | SmartSoft | 11 | 4 by 1 player (max 147,910 ETB) | Top Hits #4, Home Top Games #5, Popular Picks #1 | 4 |
+| 3 | Eternal hot 27 | Slot | Core Games | 9 | 1 by 1 player (max 22,500 ETB) | Top Hits #8, Home Top Games #11 | 10 |
 | 4 | Fast Keno | Keno | Atlas | 8 | 0 | Top Hits #1, Home Top Games #2 | 1 |
 | 5 | Multi Hot 5 | Slot | SmartSoft | 8 | 0 | Top Hits #3, Home Top Games #4 | 3 |
 | 6 | Classic Keno | Keno | Kiron Interactive | 8 | 0 | Top Hits #5, Home Top Games #6 | 4 |
@@ -55,11 +55,11 @@ The same game listed twice under different names is counted once. For example, "
 | 29 | Aztec Gems | Slot | Pragmatic Play | 3 | 0 | Most Played #8 | 100 |
 | 30 | Orizon | Slot | Beon Gaming | 3 | 0 | Most Played #9 |  |
 
-Priority is the operator's `order` value; lower numbers are shown first, and an empty cell means no priority was set. Live big wins: the feed always returns its 10 latest big wins, and those 10 did not change across 9 samples taken 30 s apart. The machine-readable version is in [`data/top30_ethiopia.json`](data/top30_ethiopia.json).
+Priority is the operator's `order` value; lower numbers are shown first, and an empty cell means no priority was set. Live big wins: the feed always returns its 10 latest big wins. Across 20 samples taken 30 s apart, it showed 12 different wins by 6 players; the 2 new wins appeared in the last sample. The machine-readable version is in [`data/top30_ethiopia.json`](data/top30_ethiopia.json).
 
 ## What stands out
 
-- **Crash games lead.** Aviator took 7 of the 10 live big wins (up to 37,906 ETB) and JetX took 2 (up to 68,610 ETB). The operator also puts both on the home page and in Top Hits.
+- **Crash games lead.** Aviator had 7 big wins by 4 different players (up to 37,906 ETB), the widest spread of any game. JetX had the biggest wins (up to 147,910 ETB), but all 4 came from one player; counted by wins instead of players, JetX would rank first. The operator also puts both on the home page and in Top Hits.
 - **Keno comes next.** Fast Keno is first in Top Hits and Classic Keno is fifth.
 - **Slots fill most of the list**, mainly SmartSoft titles (Multi Hot 5, Foxy Hot 20, Safari Simba, Multi Hot Ways) and TaDa titles (Crown Coins, Fortune Gems, Clover Coins, Jackpot Joker).
 - **Habesha Fortune 5** is an Ethiopia-themed slot ("Habesha" is a common name for Ethiopians and Eritreans). The operator features it in three places.
