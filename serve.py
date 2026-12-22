@@ -63,12 +63,18 @@ def clean_token(raw):
 
 
 def rejection(err):
-    """hulusport's reason for an HTTPError, e.g. 'Invalid token.'."""
+    """hulusport's reason for an HTTPError: its JSON detail ('Invalid token.') or HTML page title."""
     body = err.read().decode("utf-8", "replace")
     try:
-        return json.loads(body).get("detail") or body[:200]
+        data = json.loads(body)
     except ValueError:
-        return body[:200] or err.reason
+        data = None
+    if isinstance(data, dict) and data.get("detail"):
+        return str(data["detail"])
+    title = re.search(r"<title>\s*(.*?)\s*</title>", body, re.S | re.I)
+    if title:
+        return title.group(1)
+    return " ".join(body.split())[:200] or str(err.reason)
 
 
 def check_token(token):
@@ -211,6 +217,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self.send_json(401, {"slug": slug, "error": f"hulusport rejected the token ({reason}). "
                                                                    "Stop serve.py (Ctrl+C), run it again "
                                                                    "and log in again."})
+            if e.code >= 500:  # the website shows this as "Game temporarily unavailable"
+                return self.send_json(502, {"slug": slug, "error": f"game unavailable (hulusport said {e.code}: {reason})"})
             return self.send_json(502, {"slug": slug, "error": f"hulusport said {e.code}: {reason}"})
         except Exception as e:
             return self.send_json(502, {"slug": slug, "error": str(e)})
