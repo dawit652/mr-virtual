@@ -31,11 +31,12 @@ TOKEN = ""  # set by main()
 HOW_TO = """\
 hulusport only opens games for a logged-in player, so serve.py needs your own login token.
 To copy it:
-  1. Log in at https://hulusport.com in Chrome or Edge.
-  2. Press F12, open the Network tab, and reload the page (F5).
-  3. Type api.hulusport in the filter box and click the requests until one shows
-     "Authorization: Token ..." under Request Headers.
-  4. Copy the code after "Token " and paste it below (it stays hidden).
+  1. Log in at https://hulusport.com in Chrome or Edge and press F12.
+  2. Open the Application tab. On the left, under Storage > Local storage,
+     click https://hulusport.com.
+  3. Click the row mulasport_session, double-click its Value, press Ctrl+A, Ctrl+C,
+     then Esc (so nothing is changed).
+  4. Paste it below and press Enter. It stays hidden; the token is taken out of it.
 """
 
 
@@ -45,8 +46,15 @@ def known_slugs():
 
 
 def clean_token(raw):
-    """The bare token, without spaces, quotes, or "Authorization:"/"Token " copied from DevTools."""
-    t = raw.strip().strip("\"'").strip()
+    """The bare token from what was copied out of DevTools: the token itself, "Token <token>",
+    "Authorization: Token <token>", or the site's whole mulasport_session value {"token": ...}."""
+    t = raw.strip()
+    if t.startswith("{"):
+        try:
+            t = str(json.loads(t).get("token") or "")
+        except (ValueError, AttributeError):
+            pass
+    t = t.strip().strip("\"'").strip()
     for prefix in ("authorization:", "token "):
         if t.lower().startswith(prefix):
             t = t[len(prefix):].strip()
@@ -107,9 +115,12 @@ def ask_token():
         except EOFError:
             print()
             return ""
+        if not raw.strip():
+            return ""
         token = clean_token(raw)
         if not token:
-            return ""
+            print("No token in that. Are you logged in at hulusport.com? Copy it again.")
+            continue
         ok, message = check_token(token)
         print(message)
         if ok is not False:
