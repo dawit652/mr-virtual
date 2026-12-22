@@ -1,3 +1,4 @@
 data/logos/
 data/games.json
 data/launchers.json
+__pycache__/
