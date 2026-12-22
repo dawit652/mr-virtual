@@ -145,6 +145,13 @@ function classify(url, resourceType, contentType, status) {
   return 'other';
 }
 
+// Why a game failed, safe to print and save: Playwright's messages can hold the full
+// address (with session tokens) and, on later lines, the request's headers (with the
+// login token).
+function reason(e) {
+  return String((e && e.message) || e).split('\n')[0].replace(/(https?:\/\/[^\s?#"']+)[?#][^\s"']*/g, '$1');
+}
+
 function fmt(n) {
   if (n == null) return '?';
   if (n < 1024) return `${n} B`;
@@ -541,8 +548,9 @@ async function main() {
       results.push(result);
       console.log(oneLine(result));
     } catch (e) {
-      console.log(`failed: ${e.message}`);
-      results.push({ rank: g.rank, slug: g.slug, name: g.name, error: e.message });
+      const error = reason(e);
+      console.log(`failed: ${error}`);
+      results.push({ rank: g.rank, slug: g.slug, name: g.name, error });
       if (e.fatal) {
         console.error('Stopping. Log in to hulusport.com again, copy the new token and re-run.');
         process.exitCode = 1;
