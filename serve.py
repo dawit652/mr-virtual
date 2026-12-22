@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Serve this folder (index.html) and launch games with your own hulusport token.
+"""Serve this folder (index.html) and launch games as your own hulusport player.
 
 Usage:
   python3 serve.py [port]       # Windows: py serve.py      then open http://localhost:8765
 
-At startup it asks for your hulusport token (hidden input) and checks it with
-hulusport, asking again until it is accepted. You can also pass it in the
-HULU_TOKEN environment variable; it is only asked for if that one is rejected.
+At startup it logs in to hulusport with your phone number and password, the
+way the website's login form does (POST /member.login/, then the SMS code if
+hulusport asks for one). Both are typed hidden and sent only to hulusport; only
+the resulting token is kept, in memory. Instead of the phone number you can
+paste a token copied from the browser (DevTools > Application > Local storage >
+mulasport_session), or pass one in the HULU_TOKEN environment variable.
 
 GET /launch/<slug> asks hulusport for a fresh launcher_url for that game and
 returns {"slug": ..., "url": ...}. The token stays in this process; the page
@@ -18,25 +21,23 @@ import getpass
 import http.server
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
+import urllib.request
 
 import hulu_virtual as hv
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CSV_PATH = os.path.join(HERE, "data", "virtual_games.csv")
 TOKEN = ""  # set by main()
+PHONE = re.compile(r"\+?[0-9][0-9 -]{5,16}")
 
-HOW_TO = """\
-hulusport only opens games for a logged-in player, so serve.py needs your own login token.
-To copy it:
-  1. Log in at https://hulusport.com in Chrome or Edge and press F12.
-  2. Open the Application tab. On the left, under Storage > Local storage,
-     click https://hulusport.com.
-  3. Click the row mulasport_session, double-click its Value, press Ctrl+A, Ctrl+C,
-     then Esc (so nothing is changed).
-  4. Paste it below and press Enter. It stays hidden; the token is taken out of it.
+SIGN_IN = """\
+hulusport only opens games for a logged-in player. Log in with the phone number and
+password you use on hulusport.com. They are sent only to hulusport's own login (the
+one the website uses) and are not saved. Both show as *** while you type.
 """
 
 
@@ -102,24 +103,83 @@ def interactive():
     return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
 
 
-def ask_token():
-    """Ask for the token until hulusport accepts it. Returns it, or "" if skipped."""
-    print(HOW_TO)
+def hidden(prompt):
+    """Read a line without showing it (as *** on Python 3.14+)."""
+    try:
+        return getpass.getpass(prompt, echo_char="*")
+    except TypeError:  # Python before 3.14 has no echo_char
+        return getpass.getpass(prompt)
+
+
+def post(path, body):
+    """POST JSON to the player API without a token. Returns (status, JSON object or {})."""
+    req = urllib.request.Request(f"{hv.BASE}{path}", data=json.dumps(body).encode(), method="POST",
+                                 headers={**hv.HEADERS, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            status, raw = r.status, r.read()
+    except urllib.error.HTTPError as e:
+        status, raw = e.code, e.read()
+    try:
+        data = json.loads(raw or b"{}")
+    except ValueError:
+        data = {}
+    return status, data if isinstance(data, dict) else {}
+
+
+def first(value):
+    """First item of a list, or the value itself unless it is an object (the site's In())."""
+    if isinstance(value, list):
+        value = value[0] if value else None
+    return None if value is None or isinstance(value, dict) else str(value)
+
+
+def login(phone, password):
+    """Log in like the site's form, asking for the SMS code if hulusport wants one.
+
+    Returns (token, message); token is "" if the login failed.
+    """
+    status, body = post("/member.login/", {"username": phone, "password": password})
+    if status == 200 and body.get("token"):
+        return body["token"], "Logged in."
+    errors = body.get("non_field_errors")
+    info = errors[0] if isinstance(errors, list) and errors and isinstance(errors[0], dict) else body
+    message = (first(info.get("error_message")) or first(errors) or first(body.get("detail"))
+               or f"Login failed (hulusport said {status}).")
+    if first(info.get("result")) != "verify":
+        return "", message
+    print(first(info.get("error_message")) or "hulusport sent a code to your phone.")
+    code = input("Code hulusport sent to your phone: ").strip()
+    verify_id = first(info.get("verify-id") or info.get("verify_id")) or ""
+    status, body = post("/register-verify/", {"user": int(verify_id) if verify_id.isdigit() else verify_id,
+                                              "code": code})
+    if status == 200 and body.get("token"):
+        return body["token"], "Logged in."
+    return "", first(body.get("non_field_errors")) or first(body.get("code")) or "Invalid code."
+
+
+def sign_in():
+    """Log in (or take a pasted token) until hulusport accepts it. Returns the token, or "" if skipped."""
+    print(SIGN_IN)
     while True:
-        prompt = "Token (or just Enter to skip): "
         try:
-            try:
-                raw = getpass.getpass(prompt, echo_char="*")
-            except TypeError:  # Python before 3.14 has no echo_char
-                raw = getpass.getpass(prompt)
+            who = hidden("Phone number (or just Enter to skip): ").strip()
+            if not who:
+                return ""
+            if PHONE.fullmatch(who):
+                password = hidden("Password: ")
+                if not password:
+                    continue
+                token, message = login(re.sub(r"[ -]", "", who), password)
+                print(message)
+            else:  # a token copied from the browser
+                token = clean_token(who)
+                if not token:
+                    print("No token in that. Are you logged in at hulusport.com? Try again.")
         except EOFError:
             print()
             return ""
-        if not raw.strip():
-            return ""
-        token = clean_token(raw)
         if not token:
-            print("No token in that. Are you logged in at hulusport.com? Copy it again.")
             continue
         ok, message = check_token(token)
         print(message)
@@ -141,8 +201,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if slug not in self.slugs:
             return self.send_json(404, {"slug": slug, "error": "unknown game"})
         if not TOKEN:
-            return self.send_json(401, {"slug": slug, "error": "No token: stop serve.py (Ctrl+C), "
-                                                               "run it again and paste your token."})
+            return self.send_json(401, {"slug": slug, "error": "Not logged in: stop serve.py (Ctrl+C), "
+                                                               "run it again and log in."})
         try:
             url = hv.launch(slug, TOKEN).get("launcher_url")
         except urllib.error.HTTPError as e:
@@ -150,7 +210,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if e.code in (401, 403):
                 return self.send_json(401, {"slug": slug, "error": f"hulusport rejected the token ({reason}). "
                                                                    "Stop serve.py (Ctrl+C), run it again "
-                                                                   "and paste a fresh token."})
+                                                                   "and log in again."})
             return self.send_json(502, {"slug": slug, "error": f"hulusport said {e.code}: {reason}"})
         except Exception as e:
             return self.send_json(502, {"slug": slug, "error": str(e)})
@@ -177,7 +237,7 @@ def main():
         ok, message = check_token(TOKEN)
         print("HULU_TOKEN:", message)
     if ok is False and interactive():
-        TOKEN = ask_token()
+        TOKEN = sign_in()
         ok = bool(TOKEN)
     if ok is False:
         print("No valid token: the page will load, but games will not open.")
