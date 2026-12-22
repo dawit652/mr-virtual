@@ -10,11 +10,11 @@ Notes and tools for the games on hulusport.com.
 | [`TOP_30_ETHIOPIA.md`](TOP_30_ETHIOPIA.md), [`data/top30_ethiopia.json`](data/top30_ethiopia.json) | The 30 games Hulusport's players favour, and how they were ranked |
 | [`hulu_virtual.py`](hulu_virtual.py) | Python client for the game API |
 | [`hulu_top_games.py`](hulu_top_games.py) | Re-runs the top-30 ranking |
-| [`game_assets.js`](game_assets.js) | Lists the files each game loads on a phone |
+| [`list_game_files.js`](list_game_files.js) | Lists the files each game loads on a phone |
 
 ## List the files each game loads
 
-`game_assets.js` opens each game the way the site does: inside a hulusport.com frame, on an emulated Pixel 7 phone. It waits until the game stops downloading, then records every file by type: .js, .css, .png, .svg, .json, audio, 3D models (.glb/.gltf), other images, fonts and more. It also records what the game saves in the phone's browser storage.
+`list_game_files.js` opens each game the way the site does: inside a hulusport.com frame, on an emulated Pixel 7 phone. It waits until the game stops downloading, then records every file by type: .js, .css, .png, .svg, .json, audio, 3D models (.glb/.gltf), other images, fonts and more. It also records what the game saves in the phone's browser storage.
 
 Run it on your own computer, because opening a game needs your Hulusport login:
 
@@ -49,20 +49,20 @@ In Chrome on a computer, log in to hulusport.com and open DevTools (F12). Go to 
 ### 3. Run
 
 ```bash
-node game_assets.js
+node list_game_files.js
 ```
 
 Paste the token when it asks; it isn't shown on screen. By default it checks the top 30 games in [`data/top30_ethiopia.json`](data/top30_ethiopia.json), at about 20 to 60 seconds per game. Other choices:
 
 ```bash
-node game_assets.js --virtual
+node list_game_files.js --virtual
 ```
 
 ```bash
-node game_assets.js crash-aviator-spribe-games keno-fast-keno
+node list_game_files.js crash-aviator-spribe-games keno-fast-keno
 ```
 
-`--virtual` checks the 20 games in the site's Virtual tab, and you can also name the games' slugs. `node game_assets.js --help` lists every option, including `--headed` to watch the browser and `--desktop` to load the games as a desktop browser.
+`--virtual` checks the 20 games in the site's Virtual tab, and you can also name the games' slugs. `node list_game_files.js --help` lists every option, including `--headed` to watch the browser and `--desktop` to load the games as a desktop browser.
 
 ### 4. Results
 

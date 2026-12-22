@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-const USAGE = `game_assets.js: list the files each hulusport.com game loads on a phone
+const USAGE = `list_game_files.js: list the files each hulusport.com game loads on a phone
 (.js, .css, .png, .svg, .json, audio, 3D models such as .glb, fonts, ...)
 and what it saves in the phone's browser storage.
 
@@ -13,10 +13,10 @@ Setup, once, in this folder:
   npx playwright install chromium
 
 Run:
-  node game_assets.js                     the top 30 games (data/top30_ethiopia.json)
-  node game_assets.js --virtual           the 20 games in the site's Virtual tab
-  node game_assets.js SLUG [SLUG ...]     chosen games, e.g. crash-aviator-spribe-games
-  node game_assets.js --url "LAUNCH URL"  any game address (no token needed)
+  node list_game_files.js                     the top 30 games (data/top30_ethiopia.json)
+  node list_game_files.js --virtual           the 20 games in the site's Virtual tab
+  node list_game_files.js SLUG [SLUG ...]     chosen games, e.g. crash-aviator-spribe-games
+  node list_game_files.js --url "LAUNCH URL"  any game address (no token needed)
 
 Options:
   --out DIR      output folder (default: game_assets)
