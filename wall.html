@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Wall</title>
+<style>
+  body { margin: 0; padding: 12px; font: 14px system-ui, sans-serif; background: #111; color: #eee; }
+  header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  h1 { font-size: 16px; margin: 0; }
+  #status { flex: 1; min-width: 200px; }
+  button, a.btn { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #444; background: #222; color: #eee; cursor: pointer; text-decoration: none; }
+  button:disabled { opacity: .5; cursor: default; }
+  #wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 10px; }
+  .cell { background: #1b1b1b; border: 2px solid #333; border-radius: 8px; overflow: hidden; }
+  .cell.loading { border-color: #d9a21b; }
+  .cell.ok { border-color: #2e9e5b; }
+  .cell.failed { border-color: #d0443a; }
+  .bar { display: flex; gap: 6px; align-items: center; padding: 4px 8px; font-size: 12px; }
+  .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar button { padding: 2px 8px; font-size: 12px; }
+  .screen { aspect-ratio: 16 / 10; background: #000; display: grid; place-items: center; color: #888; font-size: 12px; text-align: center; overflow-wrap: anywhere; }
+  .screen iframe { width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Game wall</h1>
+  <div id="status">Loading the game list...</div>
+  <button id="start" disabled>Start all</button>
+  <button id="stop" disabled>Stop all</button>
+  <a class="btn" href="index.html">All games</a>
+</header>
+<div id="wall"></div>
+
+<script src="game_assets.js"></script>
+<script>
+  // Every game in data/working_games.json, all running at once. Started a few at a
+  // time; no "autoplay" permission is given, so the browser starts them muted.
+  const CONCURRENCY = 3, TIMEOUT = 30000;
+  const $ = id => document.getElementById(id);
+  const cells = [];
+  let run = 0; // bumped by Stop all, so starts still in flight are dropped
+
+  function setState(cell, state, text) {
+    cell.el.className = ("cell " + state).trim();
+    if (text != null) cell.screen.textContent = text;
+  }
+
+  function showCount() {
+    const n = state => cells.filter(c => c.el.classList.contains(state)).length;
+    const ok = n("ok"), loading = n("loading"), failed = n("failed");
+    $("status").textContent = `${ok}/${cells.length} running` +
+      (loading ? `, ${loading} starting` : "") + (failed ? `, ${failed} failed` : "");
+  }
+
+  async function start(cell, myRun) {
+    setState(cell, "loading", "Starting...");
+    showCount();
+    try {
+      const url = await GameAssets.launchGame(cell.game.slug);
+      if (myRun !== run) return;
+      const frame = document.createElement("iframe");
+      frame.allow = "fullscreen";
+      frame.title = cell.game.name;
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`no load after ${TIMEOUT / 1000} s`)), TIMEOUT);
+        frame.onload = () => { clearTimeout(timer); resolve(); };
+        frame.src = url;
+        cell.screen.replaceChildren(frame);
+      });
+      if (myRun === run) setState(cell, "ok");
+    } catch (e) {
+      if (myRun === run) setState(cell, "failed", e.message);
+    }
+    showCount();
+  }
+
+  async function startAll() {
+    const myRun = ++run;
+    $("start").disabled = true;
+    $("stop").disabled = false;
+    let next = 0;
+    const worker = async () => {
+      while (next < cells.length && myRun === run) await start(cells[next++], myRun);
+    };
+    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  }
+
+  function stopAll() {
+    run++;
+    for (const cell of cells) setState(cell, "", "Stopped");
+    $("start").disabled = false;
+    $("stop").disabled = true;
+    showCount();
+  }
+
+  async function init() {
+    const [games, working] = await Promise.all([
+      GameAssets.listGames(),
+      fetch("data/working_games.json").then(r => (r.ok ? r.json() : null)).catch(() => null),
+    ]);
+    const bySlug = new Map(games.map(g => [g.slug, g]));
+    const slugs = working ? working.slugs.filter(s => bySlug.has(s)) : games.map(g => g.slug);
+    for (const slug of slugs) {
+      const game = bySlug.get(slug);
+      const el = document.createElement("div");
+      const bar = document.createElement("div");
+      const name = document.createElement("span");
+      const reload = document.createElement("button");
+      const screen = document.createElement("div");
+      el.className = "cell";
+      bar.className = "bar";
+      name.className = "name";
+      name.textContent = game.name;
+      name.title = `${game.name} (${game.provider})`;
+      reload.textContent = "Reload";
+      screen.className = "screen";
+      screen.textContent = "Waiting...";
+      bar.append(name, reload);
+      el.append(bar, screen);
+      $("wall").append(el);
+      const cell = { game, el, screen };
+      reload.onclick = () => start(cell, run);
+      cells.push(cell);
+    }
+    $("start").onclick = startAll;
+    $("stop").onclick = stopAll;
+    startAll();
+  }
+
+  init().catch(e => { $("status").textContent = "Error: " + e.message; });
+</script>
+</body>
+</html>
