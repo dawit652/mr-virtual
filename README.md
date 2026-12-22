@@ -6,10 +6,15 @@ Notes and tools for the games on hulusport.com.
 |---|---|
 | [`ENDPOINTS.md`](ENDPOINTS.md) | The site's API endpoints for games and sports |
 | [`VIRTUAL_GAMES.md`](VIRTUAL_GAMES.md), [`data/virtual_games.csv`](data/virtual_games.csv) | The 226 virtual games |
+| [`data/working_games.csv`](data/working_games.csv), [`data/working_games.json`](data/working_games.json) | The 68 virtual games that launched on 2026-12-22 |
 | [`data/all_games.csv`](data/all_games.csv) | All 15,713 games in the catalog |
 | [`TOP_30_ETHIOPIA.md`](TOP_30_ETHIOPIA.md), [`data/top30_ethiopia.json`](data/top30_ethiopia.json) | The 30 games Hulusport's players favour, and how they were ranked |
 | [`hulu_virtual.py`](hulu_virtual.py) | Python client for the game API |
 | [`hulu_top_games.py`](hulu_top_games.py) | Re-runs the top-30 ranking |
+| [`fetch_games.py`](fetch_games.py) | Downloads the virtual games' details and logos |
+| [`serve.py`](serve.py), [`index.html`](index.html), [`wall.html`](wall.html) | Open the virtual games on your own computer, with your Hulusport login |
+| [`game_assets.js`](game_assets.js) | Loads the virtual games and their logos, for those pages or in Node |
+| [`cache_games.py`](cache_games.py), [`cdp.py`](cdp.py) | Save the working games' files to `local_mirror/` |
 | [`list_game_files.js`](list_game_files.js) | Lists the files each game loads on a phone |
 
 ## List the files each game loads
@@ -27,7 +32,7 @@ Run it on your own computer, because opening a game needs your Hulusport login:
 Install [Node.js](https://nodejs.org) 18 or newer and [Git](https://git-scm.com). Then, in a terminal (PowerShell on Windows):
 
 ```bash
-git clone -b claude/virtual-endpoints https://github.com/dawit652/mr-virtual
+git clone https://github.com/dawit652/mr-virtual
 ```
 
 ```bash
