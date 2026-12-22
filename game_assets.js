@@ -10,6 +10,10 @@
  *   });
  *   images.get("10111-goldenrace")   // a decoded HTMLImageElement
  *
+ * Opening games needs the page served by serve.py, started with your own
+ * HULU_TOKEN (hulusport only launches games for a logged-in player):
+ *   await GameAssets.openGame("10111-goldenrace", someDiv)  // iframe with the game
+ *
  * In Node:
  *   const GameAssets = require("./game_assets");
  *   const { images } = await GameAssets.loadAll();
@@ -87,7 +91,32 @@
       });
     };
 
-    return { loadAll, listGames: () => listGames(scriptBase) };
+    /** Ask serve.py for a fresh launcher URL for one game. */
+    async function launchGame(slug, base = scriptBase) {
+      const r = await fetch(new URL(`launch/${encodeURIComponent(slug)}`, base));
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.url) throw new Error(data.error || `launch ${slug}: HTTP ${r.status}`);
+      return data.url;
+    }
+
+    /**
+     * Launch a game into an iframe inside `container`. Resolves with the iframe
+     * once it fires load, or rejects after `timeout` ms.
+     */
+    async function openGame(slug, container, { timeout = 30000, base = scriptBase } = {}) {
+      const url = await launchGame(slug, base);
+      const frame = document.createElement("iframe");
+      frame.allow = "autoplay; fullscreen";
+      frame.dataset.slug = slug;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`${slug}: no load after ${timeout} ms`)), timeout);
+        frame.onload = () => { clearTimeout(timer); resolve(frame); };
+        frame.src = url;
+        container.replaceChildren(frame);
+      });
+    }
+
+    return { loadAll, launchGame, openGame, listGames: () => listGames(scriptBase) };
   }
 
   // ------------------------------------------------------------------- node
