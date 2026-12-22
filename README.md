@@ -25,7 +25,7 @@ Run it on your own computer, because opening a game needs your Hulusport login:
 
 - Your token stays on your computer. It is sent only to api.hulusport.com to get each game's launch address, and it is never printed or saved.
 - Nothing is clicked or tapped inside the games, so no bet is placed. Each game is opened in real-money mode, the same as when you open it on the site.
-- Addresses are saved without their `?query` part, which can hold session tokens, so the results are safe to share.
+- Addresses are saved without their `?query` part, which can hold session tokens, so the results are safe to share. If a game gets stuck, the message it shows is saved too, without anything that looks like a token, an account ID, a phone number or an email address.
 
 ### 1. Install (once)
 
@@ -77,6 +77,10 @@ They are written to the `game_assets/` folder:
 - `summary.csv`: the same table for a spreadsheet
 - `<slug>.json`: every file one game loaded, with its address, type and size
 
-A game whose page doesn't load is marked as failed in both summaries, with the reason.
+A game is marked as failed in both summaries, with the reason, if its page doesn't load or if the game then gets stuck: its screen stays blank or almost empty, a loading screen or an error message never goes away, its live connection never answers, or its code hits an error before it reaches its server. A game that looks stuck gets 15 more seconds to start before it is marked. The files it did load are still listed in its JSON file, along with the measurements behind the verdict (`signs`).
+
+"Not ready after 60 s" means the time ran out first, which can also be a slow connection. Run that game again with a longer `--wait`.
+
+The script can't see everything, so this can be wrong. For example, it can miss a game that draws its loading screen as one picture, or shows an error in a language other than English. Use `--headed` to watch a game yourself.
 
 If the token stops working, the script stops and asks you to log in again and copy the new token. When you're done, log out of hulusport.com to end the session that the token belongs to.
