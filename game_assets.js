@@ -19,9 +19,14 @@
  *   const { images } = await GameAssets.loadAll();
  *   images.get("10111-goldenrace")   // a Buffer with the image file
  *
+ * Only the games that launched in the last check (data/working_games.json):
+ *   await GameAssets.loadAll({ working: true })   // or GameAssets.listWorking()
+ *
  * Command line:
  *   node game_assets.js               # load all logos and report the result
+ *   node game_assets.js working       # the same for the working games only
  *   node game_assets.js manifest      # rebuild data/game_assets.json (the page reads it)
+ *                                     # and data/working_games.csv (for a spreadsheet)
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory(true);
@@ -30,7 +35,7 @@
   "use strict";
 
   const BOOL_FIELDS = ["demo_support", "mobile", "desktop"];
-  let listGames, loadLogo; // set below for the browser or for Node
+  let listGames, loadLogo, workingSlugs; // set below for the browser or for Node
 
   // Folder this script was served from, so the page can live anywhere.
   const scriptBase = !isNode && document.currentScript
@@ -49,13 +54,21 @@
     await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   }
 
+  /** The games listed in data/working_games.json (the ones that launched in the last check). */
+  async function listWorking(base = scriptBase) {
+    const [games, slugs] = await Promise.all([listGames(base), workingSlugs(base)]);
+    const wanted = new Set(slugs);
+    return games.filter(g => wanted.has(g.slug));
+  }
+
   /**
    * Load every game and its logo.
    * Returns {games, images: Map(slug -> image), failed: [{game, error}]}.
-   * Options: onProgress(done, total, game), concurrency, base (browser: folder URL).
+   * Options: onProgress(done, total, game), concurrency, base (browser: folder URL),
+   * working (only the games in data/working_games.json).
    */
-  async function loadAll({ onProgress, concurrency = 12, base = scriptBase } = {}) {
-    const games = await listGames(base);
+  async function loadAll({ onProgress, concurrency = 12, base = scriptBase, working = false } = {}) {
+    const games = working ? await listWorking(base) : await listGames(base);
     const images = new Map();
     const failed = [];
     let done = 0;
@@ -78,6 +91,12 @@
       const r = await fetch(new URL("data/game_assets.json", base));
       if (!r.ok) throw new Error(`data/game_assets.json: HTTP ${r.status}`);
       return r.json();
+    };
+
+    workingSlugs = async base => {
+      const r = await fetch(new URL("data/working_games.json", base));
+      if (!r.ok) throw new Error(`data/working_games.json: HTTP ${r.status}`);
+      return (await r.json()).slugs;
     };
 
     loadLogo = (game, base) => {
@@ -116,7 +135,11 @@
       });
     }
 
-    return { loadAll, launchGame, openGame, listGames: () => listGames(scriptBase) };
+    return {
+      loadAll, launchGame, openGame,
+      listGames: () => listGames(scriptBase),
+      listWorking: () => listWorking(scriptBase),
+    };
   }
 
   // ------------------------------------------------------------------- node
@@ -127,6 +150,8 @@
   const CSV_PATH = path.join(DATA, "virtual_games.csv");
   const LOGO_DIR = path.join(DATA, "logos");
   const MANIFEST_PATH = path.join(DATA, "game_assets.json");
+  const WORKING_PATH = path.join(DATA, "working_games.json");
+  const WORKING_CSV_PATH = path.join(DATA, "working_games.csv");
 
   /** Parse CSV text into an array of objects keyed by the header row. Handles quoted fields. */
   function parseCsv(text) {
@@ -174,30 +199,52 @@
     });
   };
 
+  workingSlugs = async () => JSON.parse(fs.readFileSync(WORKING_PATH, "utf8")).slugs;
+
   loadLogo = game => {
     if (!game.logoFile) return Promise.reject(new Error("no local logo"));
     return fs.promises.readFile(path.join(__dirname, game.logoFile));
   };
 
-  /** Write data/game_assets.json, which loadAll() reads in the browser. */
+  /** One CSV field, quoted when needed; booleans as True/False like data/virtual_games.csv. */
+  function csvField(value) {
+    const s = typeof value === "boolean" ? (value ? "True" : "False") : String(value ?? "");
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  /** Write data/working_games.csv: the working games with name, provider and logo, for a spreadsheet. */
+  async function writeWorkingCsv() {
+    const games = await listWorking();
+    const cols = ["slug", "game_id", "name", "provider_slug", "provider", "demo_support", "mobile", "desktop",
+                  "logo", "logo_file"];
+    const value = (g, c) => (c === "logo" ? g.logoUrl : c === "logo_file" ? g.logoFile : g[c]);
+    const lines = [cols.join(","), ...games.map(g => cols.map(c => csvField(value(g, c))).join(","))];
+    fs.writeFileSync(WORKING_CSV_PATH, lines.join("\n") + "\n");
+    return games;
+  }
+
+  /** Write data/game_assets.json, which loadAll() reads in the browser, and data/working_games.csv. */
   async function writeManifest() {
     const games = await listGames();
     fs.writeFileSync(MANIFEST_PATH, JSON.stringify(games, null, 1) + "\n");
-    return games;
+    const working = fs.existsSync(WORKING_PATH) ? await writeWorkingCsv() : null;
+    return { games, working };
   }
 
   async function main([cmd]) {
     if (cmd === "manifest") {
-      const games = await writeManifest();
+      const { games, working } = await writeManifest();
       console.log(`data/game_assets.json: ${games.length} games`);
+      if (working) console.log(`data/working_games.csv: ${working.length} games`);
       return;
     }
-    if (cmd) {
-      console.error("usage: node game_assets.js [manifest]");
+    if (cmd && cmd !== "working") {
+      console.error("usage: node game_assets.js [working | manifest]");
       process.exit(2);
     }
     const start = Date.now();
     const { games, images, failed } = await loadAll({
+      working: cmd === "working",
       onProgress: process.stdout.isTTY &&
         ((done, total) => process.stdout.write(`\rloading ${done}/${total}`)),
     });
@@ -214,5 +261,5 @@
 
   if (require.main === module) main(process.argv.slice(2));
 
-  return { loadAll, listGames, loadLogo, parseCsv, writeManifest };
+  return { loadAll, listGames, listWorking, loadLogo, parseCsv, writeManifest, writeWorkingCsv };
 });
