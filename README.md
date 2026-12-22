@@ -77,4 +77,6 @@ They are written to the `game_assets/` folder:
 - `summary.csv`: the same table for a spreadsheet
 - `<slug>.json`: every file one game loaded, with its address, type and size
 
+A game whose page doesn't load is marked as failed in both summaries, with the reason.
+
 If the token stops working, the script stops and asks you to log in again and copy the new token. When you're done, log out of hulusport.com to end the session that the token belongs to.

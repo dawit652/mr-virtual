@@ -296,6 +296,16 @@ async function inventory(browser, launch, opts) {
   // its "requests" count, and only new addresses count as loading activity.
   const seen = new Set(), repeats = {}, fresh = new WeakSet();
   let inflight = 0, last = Date.now(), done = false;
+  // How the latest load of the game's own page ended: { status } or { error }.
+  // Frames inside the game don't count, so a broken one doesn't fail the game.
+  let gamePage = null;
+  const isGamePage = (req) => {
+    try {
+      return req.isNavigationRequest() && req.frame().parentFrame() === (opts.direct ? null : page.mainFrame());
+    } catch {
+      return false; // its frame is already gone
+    }
+  };
 
   async function record(req) {
     const url = req.url();
@@ -345,6 +355,15 @@ async function inventory(browser, launch, opts) {
     if (!done) failed.push({ url: clean(req.url()), error: (req.failure() || {}).errorText || '' });
   });
   page.on('websocket', (ws) => sockets.add(clean(ws.url())));
+  page.on('response', (res) => {
+    const status = res.status();
+    if ((status < 300 || status >= 400) && isGamePage(res.request())) gamePage = { status };
+  });
+  page.on('requestfailed', (req) => {
+    const error = (req.failure() || {}).errorText || 'unknown error';
+    // ERR_ABORTED: the game moved on to another page before this one loaded.
+    if (error !== 'net::ERR_ABORTED' && isGamePage(req)) gamePage = { error };
+  });
 
   const started = Date.now();
   if (opts.direct) {
@@ -386,6 +405,9 @@ async function inventory(browser, launch, opts) {
   }
   const storage = await readStorage(page);
   await context.close();
+  if (!gamePage) throw new Error("the game's page never answered");
+  if (gamePage.error) throw new Error(`the game's page did not load (${gamePage.error})`);
+  if (gamePage.status >= 400) throw new Error(`the game's page answered HTTP ${gamePage.status}`);
   return { seconds: Math.round((Date.now() - started) / 1000), files, failed, websockets: [...sockets], storage };
 }
 
