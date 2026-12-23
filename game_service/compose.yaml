@@ -1,0 +1,78 @@
+# The games and their database, next to Nahubet on the same server. Copy example.env to .env and fill it in, then
+#   docker compose up --build --detach
+# Nothing here can be reached from outside. Players come in through Nahubet's web server, which knows the games as
+# "games:8770" on Nahubet's own network.
+name: mr-virtual
+
+# The same protections as Nahubet's containers have
+x-usual: &usual
+  restart: unless-stopped
+  init: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  pids_limit: 512
+  logging:
+    driver: json-file
+    options: { max-size: 20m, max-file: "5" }
+
+services:
+  database:
+    <<: *usual
+    image: postgres:16-alpine  # the one Nahubet uses, so that the server has one version to keep up to date
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]  # it starts as root and then becomes the user postgres
+    environment:
+      POSTGRES_USER: game
+      POSTGRES_DB: game
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD in .env}
+    command: postgres -c shared_buffers=1GB -c max_wal_size=4GB -c random_page_cost=1.1
+    volumes:
+      - database:/var/lib/postgresql/data
+    networks: [own]
+    mem_limit: 4g          # limits, so that whatever happens here, Nahubet keeps most of the server
+    cpus: 3
+    shm_size: 256mb        # Docker's usual 64 MB is too little for PostgreSQL's larger queries
+    stop_grace_period: 1m  # time to write everything out
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username=game", "--host=127.0.0.1"]
+      interval: 5s
+      retries: 12
+      start_period: 20s
+
+  games:
+    <<: *usual
+    build: .
+    environment:
+      DATABASE_URL: postgresql://game:${DATABASE_PASSWORD}@database/game
+      GAME_KEY: ${GAME_KEY:?Set GAME_KEY in .env}
+      NAHUBET_URL: ${NAHUBET_URL:-http://api:4000/internal/virtuals}
+      NAHUBET_SECRET: ${NAHUBET_SECRET:?Set NAHUBET_SECRET in .env}
+      BANKROLL: ${BANKROLL:?Set BANKROLL in .env}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?Set ALLOWED_ORIGINS in .env}
+      GAMES: ${GAMES:-}
+      MIN_STAKE: ${MIN_STAKE:-}
+      MAX_STAKE: ${MAX_STAKE:-}
+      MAX_PAYOUT: ${MAX_PAYOUT:-}
+      WORKERS: ${WORKERS:-4}
+    networks: [own, nahubet]
+    mem_limit: 4g
+    cpus: 4
+    read_only: true
+    tmpfs: [/tmp]
+    ulimits:
+      nofile: 100000       # every player who is watching takes one
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8770/healthz', timeout=3)"]
+      interval: 10s
+      start_period: 20s
+
+networks:
+  own:
+  nahubet:
+    name: ${NAHUBET_NETWORK:-vamos_vamos}
+    external: true
+
+volumes:
+  database:

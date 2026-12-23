@@ -1,6 +1,6 @@
 # mr-virtual
 
-Notes and tools for the games on hulusport.com.
+Notes and tools for the games on hulusport.com, and a game server of its own for Nahubet.
 
 | File | What it is |
 |---|---|
@@ -16,6 +16,8 @@ Notes and tools for the games on hulusport.com.
 | [`game_assets.js`](game_assets.js) | Loads the virtual games and their logos, for those pages or in Node |
 | [`cache_games.py`](cache_games.py), [`cdp.py`](cdp.py) | Save the working games' files to `local_mirror/` |
 | [`list_game_files.js`](list_game_files.js) | Lists the files each game loads on a phone |
+| [`GAME_SERVICE.md`](GAME_SERVICE.md), [`game_service/`](game_service) | A server that runs its own virtual games for Nahubet's players, thousands at once. It owns the clock, odds, results and ledger; Nahubet keeps the players' money |
+| [`tests/`](tests) | Tests for the game service |
 
 ## List the files each game loads
 
